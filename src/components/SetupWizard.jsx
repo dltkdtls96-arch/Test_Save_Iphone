@@ -36,7 +36,12 @@ const ALL_DEPOTS = ["안심", "월배", "경산", "문양"];
 
 // ⭐ 내장 통합 교번 데이터 ZIP 경로 (public/data/gb_data.zip)
 // Vite 가 public/ 폴더를 루트로 서빙하므로 "/data/gb_data.zip" 으로 접근됨
-const DATA_DOWNLOAD_URL = "/data/gb_data.zip";
+const DATA_DOWNLOAD_URL = "/data/gb_data.zip"; // 2027.1.1부터 (새 교번)
+const DATA_DOWNLOAD_URL_OLD = "/data/gb_data_old.zip"; // 2026.12월까지 (기존 교번)
+const BUNDLED_CHOICES = [
+  { key: "old", title: "📅 12월까지", sub: "기존 교번" },
+  { key: "new", title: "🆕 2027.1.1부터", sub: "새 교번" },
+];
 
 // 오늘 날짜 (로컬)
 function todayStr() {
@@ -63,6 +68,7 @@ function codeColorClass(depot, code) {
 
 export default function SetupWizard({
   onComplete,
+  onCancel, // 설정에서 다시 열었을 때만 전달 → 닫기 버튼 표시
   existingTsvData,
   defaultDepot = "안심",
 }) {
@@ -78,6 +84,10 @@ export default function SetupWizard({
   // 내장 데이터 자동 로드 관련
   const [bundledLoading, setBundledLoading] = useState(false);
   const [bundledError, setBundledError] = useState("");
+  // 내장 데이터 종류: 12월까지(old) / 2027.1.1부터(new) — 오늘 날짜로 기본값
+  const [bundledKind, setBundledKind] = useState(
+    new Date() < new Date(2027, 0, 1) ? "old" : "new"
+  );
   const [bundledProgress, setBundledProgress] = useState({
     phase: "", // "downloading" | "parsing" | "saving" | "done"
     loaded: 0,
@@ -110,7 +120,9 @@ export default function SetupWizard({
 
     try {
       // ── 1) 스트리밍 다운로드 (진행률 추적) ──
-      const res = await fetch(DATA_DOWNLOAD_URL);
+      const res = await fetch(
+        bundledKind === "old" ? DATA_DOWNLOAD_URL_OLD : DATA_DOWNLOAD_URL
+      );
       if (!res.ok)
         throw new Error(`파일을 불러올 수 없습니다 (${res.status})`);
 
@@ -242,14 +254,17 @@ export default function SetupWizard({
   const nameList = depotData?.names?.filter(Boolean) || [];
   const gyobunList = depotData?.gyobun || [];
 
+  const [autoCode, setAutoCode] = useState("");
   function handleNameSelect(name) {
     setMyName(name);
     if (mode === "zip" && depotData && nameList.includes(name)) {
       const today = todayStr();
       const code = getCodeForDate(depotData, name, today);
       setMyCode(code || "");
+      setAutoCode(code || "");
     } else {
       setMyCode("");
+      setAutoCode("");
     }
   }
 
@@ -274,7 +289,39 @@ export default function SetupWizard({
       }
 
       const myData = rebuilt[key];
+      // 목록에 있는 이름인데 "오늘 교번" 을 계산값과 다르게 고른 경우
+      //  → 내가 고른 교번이 맞다고 보고 그 자리의 사람과 자리 교환.
+      //  (예전엔 이 선택을 무시해서, 기준 데이터가 오래돼 어긋난 경우
+      //   직접 고쳐도 반영이 안 됐음)
       if (
+        myName &&
+        myData?.names?.length &&
+        myData?.gyobun?.length &&
+        myData.names.includes(myName)
+      ) {
+        const nameIdx = myData.names.indexOf(myName);
+        const codeIdx = myData.gyobun.findIndex(
+          (c) => c.trim().toLowerCase() === myCode.trim().toLowerCase()
+        );
+        if (codeIdx >= 0 && codeIdx !== nameIdx) {
+          const newNames = [...myData.names];
+          const newPhones = [...(myData.phones || [])];
+          while (newPhones.length < newNames.length) newPhones.push("");
+          [newNames[nameIdx], newNames[codeIdx]] = [newNames[codeIdx], newNames[nameIdx]];
+          [newPhones[nameIdx], newPhones[codeIdx]] = [newPhones[codeIdx], newPhones[nameIdx]];
+          const bci = myData.gyobun.findIndex(
+            (c) =>
+              String(c || "").trim().toLowerCase() ===
+              String(myData.baseCode || "").trim().toLowerCase()
+          );
+          rebuilt[key] = {
+            ...myData,
+            names: newNames,
+            phones: newPhones,
+            baseName: bci >= 0 ? newNames[bci] : myData.baseName,
+          };
+        }
+      } else if (
         myName &&
         myData?.names?.length &&
         myData?.gyobun?.length &&
@@ -358,6 +405,17 @@ export default function SetupWizard({
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100 flex items-start justify-center pt-10 px-4">
       <div className="w-full max-w-md bg-gray-800 rounded-2xl shadow-xl p-5">
+        {onCancel && (
+          <div className="flex justify-end -mt-1 mb-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-3 py-1 rounded-lg bg-gray-700 text-gray-300 text-xs"
+            >
+              닫기 (변경 안 함)
+            </button>
+          </div>
+        )}
         {/* 진행 표시 */}
         <div className="flex items-center gap-1 mb-5">
           {[1, 2, 3, 4].map((n) => (
@@ -390,6 +448,26 @@ export default function SetupWizard({
                 별도 파일 없이 앱에 내장된 통합 교번 데이터를
                 <br />한 번에 등록할 수 있습니다.
               </p>
+
+              {/* 받을 데이터 고르기: 12월까지 / 2027.1.1부터 */}
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                {BUNDLED_CHOICES.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    disabled={bundledLoading}
+                    onClick={() => setBundledKind(c.key)}
+                    className={`p-2.5 rounded-lg border-2 text-center transition ${
+                      bundledKind === c.key
+                        ? "bg-emerald-600/20 border-emerald-400 text-white"
+                        : "bg-gray-800/60 border-gray-600 text-gray-300"
+                    }`}
+                  >
+                    <div className="text-sm font-bold">{c.title}</div>
+                    <div className="text-xs opacity-80">{c.sub}</div>
+                  </button>
+                ))}
+              </div>
 
               {bundledError && (
                 <div className="mb-3 p-2.5 rounded-lg bg-red-900/50 text-red-300 text-xs">
@@ -455,7 +533,8 @@ export default function SetupWizard({
                 </div>
               </button>
               <p className="mt-2 text-[11px] text-gray-400 text-center">
-                * 안심 / 월배 / 경산 / 문양 4개 소속 통합본
+                * 안심 / 월배 / 경산 / 문양 4개 소속 통합본 · 안심은 1/1부터 교번
+                순서가 바뀌어요
               </p>
             </div>
 
@@ -773,6 +852,17 @@ export default function SetupWizard({
 
             <div className="text-[11px] text-gray-500 mb-4">
               💡 헷갈리면 오늘 근무표에서 교번 번호를 확인하세요.
+              {mode === "zip" &&
+                myName &&
+                nameList.includes(myName) &&
+                myCode &&
+                autoCode &&
+                myCode !== autoCode && (
+                  <div className="mt-1 text-amber-300">
+                    계산된 교번은 {displayCode(autoCode)} 입니다. 완료하면{" "}
+                    {displayCode(myCode)} 자리 사람과 자리를 바꿉니다.
+                  </div>
+                )}
             </div>
 
             <button
