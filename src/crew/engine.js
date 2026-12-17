@@ -546,3 +546,9 @@ export const dirOf = (leg) => {
   if (a < 0 || b < 0 || a === b) return 0;
   return b > a ? 1 : -1;
 };
+
+// 사용자가 바꾼 추정 기준 불러오기 (지도 탭 · 홈 "다음 할 일" 공통)
+try {
+  const saved = JSON.parse(localStorage.getItem("crewRules_v1") || "null");
+  if (saved && typeof saved === "object") setRules(saved);
+} catch {}
