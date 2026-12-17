@@ -2710,20 +2710,14 @@ export default function App() {
         ref={appRef}
         className="max-w-7xl mx-auto relative pb-0 app-root-h"
         style={{
-          overflowY:
-            selectedTab === "settings" || selectedTab === "compare"
-              ? "auto"
-              : "hidden",
+          overflowY: "hidden",
           overflowX: "hidden",
           WebkitOverflowScrolling: "touch",
           scrollbarWidth: "none",
           msOverflowStyle: "none",
           touchAction: selectedTab === "compare" ? "pan-y" : "manipulation",
           // compare 탭에서 아래 탭바에 가려지지 않도록 하단 패딩
-          paddingBottom:
-            selectedTab === "compare" || selectedTab === "settings"
-              ? "calc(var(--tabbar-h) + 16px)"
-              : undefined,
+          paddingBottom: undefined,
         }}
       >
         {/* 홈 탭 — 오늘 카드 + 화면 높이에 맞춘 달력 */}
@@ -4594,547 +4588,311 @@ function CompareWeeklyBoard({
     slideViewportH - headerH - (pickerOpen ? 340 : 80) - 40
   );
 
+  // 주 이동 (버튼) — 스와이프와 같은 규칙
+  function weekMove(dir) {
+    if (dir > 0) {
+      const nextM = (viewMonth.month + 1) % 12;
+      const nextY = viewMonth.month === 11 ? viewMonth.year + 1 : viewMonth.year;
+      const hasCur = currentWeekDays.some((d) => d.getMonth() === viewMonth.month && d.getFullYear() === viewMonth.year);
+      const hasNext = currentWeekDays.some((d) => d.getMonth() === nextM && d.getFullYear() === nextY);
+      if (hasCur && hasNext) setViewMonth({ year: nextY, month: nextM });
+      else setSelectedDate((prev) => addDaysSafe(prev, 7));
+    } else {
+      const prevM = (viewMonth.month + 11) % 12;
+      const prevY = viewMonth.month === 0 ? viewMonth.year - 1 : viewMonth.year;
+      const hasCur = currentWeekDays.some((d) => d.getMonth() === viewMonth.month && d.getFullYear() === viewMonth.year);
+      const hasPrev = currentWeekDays.some((d) => d.getMonth() === prevM && d.getFullYear() === prevY);
+      if (hasCur && hasPrev) setViewMonth({ year: prevY, month: prevM });
+      else setSelectedDate((prev) => addDaysSafe(prev, -7));
+    }
+  }
+  function stepWeek(dir) {
+    const width = wrapRef.current?.offsetWidth || 320;
+    setSnapping(true);
+    setDragX(dir > 0 ? -width : width);
+    setTimeout(() => {
+      weekMove(dir);
+      setDragX(0);
+      setSnapping(false);
+    }, SNAP_MS);
+  }
+  const first = displayedWeekDays[0],
+    last = displayedWeekDays[6];
+  const weekLabel =
+    first.getMonth() === last.getMonth()
+      ? `${first.getMonth() + 1}월 ${first.getDate()}일 ~ ${last.getDate()}일`
+      : `${first.getMonth() + 1}/${first.getDate()} ~ ${last.getMonth() + 1}/${last.getDate()}`;
+  const kindOfRow = (row, t) => {
+    const s = String(row?.dia ?? "").replace(/\s/g, "");
+    if (!s) return "off";
+    if (s === "교육" || s === "휴가") return "etc";
+    if (s.startsWith("휴")) return "hol";
+    if (s.endsWith("~") || s === "비번" || s === "비") return "off";
+    if (t.isNight) return "night";
+    if (s.startsWith("대")) return "dae";
+    return "day";
+  };
+  const addGroup = () => {
+    setGroups((prev) => {
+      const used = new Set(prev.map((g) => g.label).filter(Boolean));
+      let n = 1;
+      while (used.has(`그룹 ${n}`)) n++;
+      const label = `그룹 ${n}`,
+        id = `g${Date.now()}_${n}`;
+      setActiveGroupId(id);
+      setCompareSelected([]);
+      return [...prev, { id, label, people: [] }];
+    });
+    setPickerOpen(true);
+  };
+  const saveLabel = () => {
+    const trimmed = editingLabel.trim();
+    setGroups((prev) => prev.map((g) => (g.id === editingGroupId ? { ...g, label: trimmed || g.label } : g)));
+    setEditingGroupId(null);
+    setEditingLabel("");
+  };
+  const NAME_W = 64;
+
   return (
-    <div
-      ref={wrapRef}
-      className="bg-gray-800 rounded-2xl p-3 shadow mt-4 select-none"
-      style={{
-        // height 제거 → 내용만큼 자라서 appRef 전체 스크롤로 흐르게
-        touchAction: "pan-y",
-      }}
-    >
-      <div
-        className="mb-2 flex items-center justify-between gap-2 text-[11px] text-gray-300"
-        data-no-gesture
-        style={{ position: "relative", zIndex: 3, touchAction: "auto" }}
-      >
-        <div className="flex items-center gap-2">
-          <input
-            type="month"
-            className="bg-gray-900/70 border border-gray-800 rounded-lg px-2 py-1 text-xs text-gray-100"
-            value={`${selectedDate.getFullYear()}-${String(
-              selectedDate.getMonth() + 1
-            ).padStart(2, "0")}`}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (!v) return;
-              const [y, m] = v.split("-").map(Number);
-              const next = new Date(selectedDate);
-              next.setFullYear(y);
-              next.setMonth(m - 1, 1);
-              setSelectedDate(stripTime(next));
-            }}
-          />
-          <select
-            className="bg-gray-900/70 border border-gray-800 rounded-lg px-2 py-1 text-xs text-gray-100 max-w-[140px]"
-            value={activeGroupId}
-            onChange={(e) => {
-              const id = e.target.value;
-              setActiveGroupId(id);
-              const g = groups.find((gg) => gg.id === id);
-              setCompareSelected(g?.people || []);
-            }}
-          >
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex items-center gap-1">
+    <div ref={wrapRef} className="ui-scroll ui-groupv" style={{ touchAction: "pan-y" }}>
+      <div className="ui-row" style={{ height: 40 }}>
+        <h1 className="ui-h1" style={{ flex: 1 }}>
+          그룹
+        </h1>
+        <button className="ui-pill" onClick={() => setPickerOpen(true)}>
+          <Users size={15} />
+          인원 편집
+        </button>
+      </div>
+      <div className="ui-chiprow" data-no-gesture>
+        {groups.map((g) => (
           <button
-            className="px-2 py-1 rounded-xl bg-gray-100 text-gray-900 text-xs"
-            type="button"
-            onClick={() => setPickerOpen((v) => !v)}
+            key={g.id}
+            className={"ui-gchip" + (g.id === activeGroupId ? " on" : "")}
+            onClick={() => {
+              setActiveGroupId(g.id);
+              setCompareSelected(g.people || []);
+            }}
           >
-            {pickerOpen ? "상단 접기" : "인원·그룹 관리"}
+            {g.label}
+            <small>{(g.people || []).length}</small>
           </button>
-          {!isCurrentWeekHasToday && (
-            <button
-              className="px-2 py-1 rounded-xl bg-indigo-600 text-xs text-white"
-              type="button"
-              onClick={jumpToToday}
-            >
-              오늘로
-            </button>
+        ))}
+        <button className="ui-gchip add" aria-label="새 그룹" onClick={addGroup}>
+          +
+        </button>
+      </div>
+      <div className="ui-datebar" style={{ marginTop: 8 }} data-no-gesture>
+        <button className="ui-iconbtn" aria-label="이전 주" onClick={() => stepWeek(-1)}>
+          <ChevronLeft size={19} />
+        </button>
+        <div className="mid">
+          {weekLabel}
+          {isCurrentWeekHasToday ? (
+            <span className="ui-badge">이번 주</span>
+          ) : (
+            <span className="ui-badge go" onClick={jumpToToday}>
+              이번 주로
+            </span>
           )}
         </div>
+        <button className="ui-iconbtn" aria-label="다음 주" onClick={() => stepWeek(1)}>
+          <ChevronRight size={19} />
+        </button>
       </div>
-      {pickerOpen && (
+
+      <div className="ui-gcard">
         <div
-          className="mb-2 rounded-2xl overflow-hidden"
-          data-no-gesture
-          style={{
-            position: "relative",
-            zIndex: 3,
-            touchAction: "auto",
-            background: "var(--surface-2)",
-            boxShadow: "var(--shadow-sm)",
-          }}
+          ref={headerRef}
+          className="ui-ghead"
+          style={{ gridTemplateColumns: `${NAME_W}px repeat(7, minmax(0,1fr))` }}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={onTouchEnd}
         >
-          <div className="p-3">
-            <div
-              className="text-[10px] font-semibold uppercase tracking-wider mb-2"
-              style={{ color: "var(--text-tertiary)" }}
-            >
-              그룹
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {groups.map((g) => (
-                <button
-                  key={g.id}
-                  onClick={() => setActiveGroupId(g.id)}
-                  className="px-3 py-1.5 rounded-full text-[12px] font-medium transition-all"
-                  type="button"
-                  style={
-                    g.id === activeGroupId
-                      ? {
-                          background: "var(--accent)",
-                          color: "#fff",
-                          boxShadow: "0 2px 6px rgba(49,130,246,0.28)",
-                        }
-                      : {
-                          background: "var(--surface)",
-                          color: "var(--text-secondary)",
-                          boxShadow: "inset 0 0 0 1px var(--border)",
-                        }
-                  }
-                >
-                  <span className="truncate max-w-[110px] inline-block align-middle">
-                    {g.label}
-                  </span>
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setGroups((prev) => {
-                    const used = new Set(
-                      prev.map((g) => g.label).filter(Boolean)
-                    );
-                    let n = 1;
-                    while (used.has(`그룹 ${n}`)) n++;
-                    const label = `그룹 ${n}`,
-                      id = `g${Date.now()}_${n}`;
-                    const newGroup = { id, label, people: [] };
-                    const next = [...prev, newGroup];
-                    setActiveGroupId(id);
-                    setCompareSelected([]);
-                    return next;
-                  });
-                }}
-                className="px-3 py-1.5 rounded-full text-[12px] font-medium"
-                style={{
-                  background: "transparent",
-                  color: "var(--accent)",
-                  boxShadow: "inset 0 0 0 1px var(--accent)",
-                }}
-              >
-                + 새 그룹
-              </button>
-            </div>
-
-            {activeGroup && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingGroupId(activeGroup.id);
-                    setEditingLabel(activeGroup.label || "");
-                  }}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-medium"
-                  style={{
-                    background: "var(--surface-3)",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  이름 변경
-                </button>
-                <button
-                  type="button"
-                  disabled={groups.length <= 1}
-                  onClick={handleDeleteGroup}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-medium disabled:opacity-40"
-                  style={{
-                    background: "var(--red-soft)",
-                    color: "var(--red)",
-                  }}
-                >
-                  그룹 삭제
-                </button>
-              </div>
-            )}
-
-            {editingGroupId && (
-              <div className="mt-2 flex items-center gap-1.5">
-                <input
-                  autoFocus
-                  className="flex-1 px-3 py-2 text-[13px] rounded-lg"
-                  placeholder="그룹 이름 입력…"
-                  value={editingLabel}
-                  onChange={(e) => setEditingLabel(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      const trimmed = editingLabel.trim();
-                      setGroups((prev) =>
-                        prev.map((g) =>
-                          g.id === editingGroupId
-                            ? { ...g, label: trimmed || g.label }
-                            : g
-                        )
-                      );
-                      setEditingGroupId(null);
-                      setEditingLabel("");
-                    } else if (e.key === "Escape") {
-                      setEditingGroupId(null);
-                      setEditingLabel("");
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const trimmed = editingLabel.trim();
-                    setGroups((prev) =>
-                      prev.map((g) =>
-                        g.id === editingGroupId
-                          ? { ...g, label: trimmed || g.label }
-                          : g
-                      )
-                    );
-                    setEditingGroupId(null);
-                    setEditingLabel("");
-                  }}
-                  className="px-3 py-2 rounded-lg text-[12px] font-semibold"
-                  style={{ background: "var(--accent)", color: "#fff" }}
-                >
-                  저장
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingGroupId(null);
-                    setEditingLabel("");
-                  }}
-                  className="px-2.5 py-2 rounded-lg text-[12px]"
-                  style={{
-                    background: "var(--surface-3)",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  취소
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="p-3" style={{ borderTop: "1px solid var(--border)" }}>
-            <div
-              className="text-[10px] font-semibold uppercase tracking-wider mb-2"
-              style={{ color: "var(--text-tertiary)" }}
-            >
-              인원 추가 {activeGroup ? `→ ${activeGroup.label}` : ""}
-            </div>
-
-            <div className="flex items-center gap-2 mb-2">
-              <select
-                className="px-2 py-1.5 text-[12px] rounded-lg"
-                value={pickerDepot}
-                onChange={(e) => setPickerDepot(e.target.value)}
-                style={{ minWidth: "90px" }}
-              >
-                {DEPOTS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="flex-1 px-3 py-1.5 text-[12px] rounded-lg"
-                placeholder="이름 검색…"
-                value={filterText}
-                onChange={(e) => setFilterText(e.target.value)}
-              />
-            </div>
-
-            {selectableNames.length > 0 ? (
-              <div
-                className="grid gap-1"
-                style={{
-                  gridTemplateColumns: "repeat(auto-fill, minmax(60px, 1fr))",
-                }}
-              >
-                {selectableNames.map((n) => {
-                  const bg = highlightMap?.[n] || null;
-                  const fg = bg ? getContrastText(bg) : null;
-                  return (
-                    <button
-                      key={`${pickerDepot}::${n}`}
-                      onClick={() => addPerson(n, pickerDepot)}
-                      className="px-2 py-1 rounded-lg text-[11px] font-semibold truncate transition-all active:scale-95"
-                      title={`${pickerDepot} • ${n} 추가`}
-                      style={
-                        bg
-                          ? {
-                              backgroundColor: bg,
-                              color: fg,
-                            }
-                          : {
-                              background: "var(--surface)",
-                              color: "var(--text-primary)",
-                              boxShadow: "inset 0 0 0 1px var(--border)",
-                            }
-                      }
-                      type="button"
-                    >
-                      {n}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div
-                className="text-center py-4 text-[12px]"
-                style={{ color: "var(--text-tertiary)" }}
-              >
-                {filterText.trim()
-                  ? "검색 결과가 없습니다"
-                  : "추가할 인원이 없습니다"}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/*
-        본문 구조:
-        - 헤더 + 인원 리스트를 하나의 transform 그룹으로 묶어 함께 translateX
-        - 헤더와 리스트 모두 가로 스와이프 감지
-        - 리스트는 pan-y 도 허용 (세로 스크롤은 appRef 로)
-      */}
-      <div
-        ref={headerRef}
-        className="relative"
-        style={{
-          // 세로 스크롤 시 상단 고정 (appRef 기준)
-          position: "sticky",
-          top: 0,
-          zIndex: 5,
-          // 헤더는 가로 스와이프 시에도 움직이지 않음 (transform 없음)
-          // → 아래 리스트만 좌우로 밀려 보이게
-          touchAction: "pan-x",
-          // 부모 카드와 동일한 배경 (테마 변수 사용)
-          background: "var(--surface-2)",
-        }}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-      >
-        <div
-          className="grid rounded-t-xl overflow-hidden"
-          style={{
-            gridTemplateColumns: `${NAME_COL_W}px repeat(7, minmax(0,1fr))`,
-          }}
-        >
-          <div className="px-1 py-4 text-[17px] font-semibold border-r border-gray-700">
-            <span>{monthLabel}</span>
-          </div>
-          {displayedWeekDays.map((d) => {
+          <div className="mon">{monthIdx + 1}월</div>
+          {displayedWeekDays.map((d, i) => {
             const dow = d.getDay(),
-              isoD = fmt(d),
-              outside =
-                d.getMonth() !== monthIdx || d.getFullYear() !== monthYear;
-            const color =
-              dow === 0 || holidaySet?.has(isoD)
-                ? "text-red-400"
-                : dow === 6
-                ? "text-blue-400"
-                : "text-gray-100";
+              isoD = fmt(d);
+            const red = dow === 0 || holidaySet?.has(isoD);
+            const outside = d.getMonth() !== monthIdx;
             return (
-              <div
-                key={isoD}
-                className={
-                  "px-2 py-2 text-center text-sm font-semibold border-l border-gray-700 " +
-                  (outside ? "text-gray-500" : color)
-                }
-                title={fmtWithWeekday(d)}
-              >
-                <div>{d.getDate()}</div>
-                <div className="text-[11px] opacity-80">
-                  {["일", "월", "화", "수", "목", "금", "토"][dow]}
-                </div>
+              <div key={isoD} className={"dh" + (i === todayColIndex ? " today" : "") + (outside ? " outm" : "")}>
+                <b className={red ? "ui-sun" : dow === 6 ? "ui-sat" : ""}>{d.getDate()}</b>
+                <small className={red ? "ui-sun" : dow === 6 ? "ui-sat" : ""}>{["일", "월", "화", "수", "목", "금", "토"][dow]}</small>
               </div>
             );
           })}
         </div>
-      </div>
-
-      {/* 인원 리스트 — 헤더와 같은 translateX 로 함께 움직임, 가로 스와이프도 여기서 감지 */}
-      <div
-        data-scroll-area
-        className="rounded-b-xl"
-        style={{
-          transform: `translateX(${dragX}px)`,
-          transition: snapping ? "transform 300ms ease-out" : "none",
-          willChange: "transform",
-          // pan-y: 세로 스크롤은 appRef 에 넘김. 가로는 앱이 감지해서 preventDefault.
-          touchAction: "pan-y",
-        }}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-      >
-        {/* 인원 리스트를 감싸는 relative — 빨간 박스는 이 안에서만 차지 */}
-        <div className="relative" ref={listRef}>
-          {/* 오늘 열 표시 — 인원 리스트 실제 높이만큼만 */}
-          {todayColIndex >= 0 && people.length > 0 && (
-            <div
-              className="absolute pointer-events-none border-2 border-red-400 rounded-md"
-              style={{
-                top: 0,
-                bottom: 0,
-                left: `calc(${NAME_COL_W}px + ${todayColIndex} * ((100% - ${NAME_COL_W}px) / 7))`,
-                width: `calc((100% - ${NAME_COL_W}px) / 7)`,
-                zIndex: 4,
-              }}
-            />
-          )}
-          <div className="divide-y divide-gray-700">
+        <div
+          style={{
+            transform: `translateX(${dragX}px)`,
+            transition: snapping ? `transform ${SNAP_MS}ms ease-out` : "none",
+            willChange: "transform",
+            touchAction: "pan-y",
+          }}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={onTouchEnd}
+        >
+          <div className="relative" ref={listRef}>
             {people.map(({ name, depot }, rowIdx) => {
               const isDragging = draggingIdx === rowIdx;
               const rowTransform = getRowTransform(rowIdx);
               const dragHandlers = makeRowDragHandlers(rowIdx);
+              const me = name === myName && depot === selectedDepot;
               return (
                 <div
                   key={`${depot}::${name}`}
                   data-row
-                  className="grid bg-gray-800/60 hover:bg-gray-800"
+                  className={"ui-grow" + (isDragging ? " lifted" : "")}
                   style={{
-                    gridTemplateColumns: `${NAME_COL_W}px repeat(7, minmax(0,1fr))`,
+                    gridTemplateColumns: `${NAME_W}px repeat(7, minmax(0,1fr))`,
                     transform: rowTransform || undefined,
-                    transition:
-                      draggingIdx == null
-                        ? "transform 200ms ease"
-                        : isDragging
-                        ? "none"
-                        : "transform 180ms ease",
+                    transition: draggingIdx == null ? "transform 200ms ease" : isDragging ? "none" : "transform 180ms ease",
                     zIndex: isDragging ? 10 : "auto",
-                    position: "relative",
-                    boxShadow: isDragging
-                      ? "0 8px 20px rgba(0,0,0,0.45)"
-                      : undefined,
-                    background: isDragging ? "rgba(31,41,55,0.95)" : undefined,
                     touchAction: isDragging ? "none" : undefined,
                   }}
                 >
                   <div
-                    className="px-2 py-1 border-r border-gray-700 flex items-center justify-between min-w-0"
+                    className={"nm" + (me ? " me" : "")}
                     onTouchStart={dragHandlers.onTouchStart}
                     onTouchMove={dragHandlers.onTouchMove}
                     onTouchEnd={dragHandlers.onTouchEnd}
                     onTouchCancel={dragHandlers.onTouchCancel}
                     style={{ touchAction: "pan-y" }}
                   >
-                    <div
-                      className="text-white font-semibold truncate text-[12px] min-w-0"
-                      title={`${depot} • ${name} (꾹 눌러서 순서 변경)`}
-                    >
-                      {name}
-                    </div>
-                    <button
-                      data-no-drag
-                      className="w-4 h-4 rounded-full bg-gray-700 hover:bg-gray-600 text-[10px] flex items-center justify-center flex-shrink-0 ml-0.5"
-                      onClick={() => removePerson(name, depot)}
-                      type="button"
-                    >
-                      −
-                    </button>
+                    <span>{name}</span>
+                    {depot !== selectedDepot && <small>{depot}</small>}
                   </div>
-                  {displayedWeekDays.map((d) => {
+                  {displayedWeekDays.map((d, ci) => {
                     const row = rowAtDateFor(name, depot, d);
                     const t = computeInOut(row, d, holidaySet);
-                    const dia =
-                      row?.dia === undefined
-                        ? "-"
-                        : typeof row.dia === "number"
-                        ? row.dia
-                        : String(row.dia).replace(/\s+/g, "");
-                    const diaLabel =
-                      row?.dia == null
-                        ? ""
-                        : String(row.dia).replace(/\s+/g, "");
-                    const finalLabel = isOverridden(name, depot, d)
-                      ? diaLabel
-                        ? `*${diaLabel}`
-                        : "*"
-                      : diaLabel || "-";
-                    const outside =
-                      d.getMonth() !== monthIdx ||
-                      d.getFullYear() !== monthYear;
-
-                    let bgColor = "bg-gray-800/60";
-                    const todayDiaStr = String(row?.dia || "").replace(
-                      /\s/g,
-                      ""
-                    );
-                    const isOff =
-                      !todayDiaStr ||
-                      todayDiaStr.startsWith("휴") ||
-                      todayDiaStr.includes("비번") ||
-                      todayDiaStr === "비" ||
-                      todayDiaStr.endsWith("~");
-                    if (!isOff) {
-                      const isTime = (v) =>
-                        typeof v === "string" &&
-                        /^\d{1,2}\s*:\s*\d{2}$/.test(v);
-                      const hasWork = isTime(t.in) || isTime(t.out);
-                      if (t.isNight) bgColor = "bg-sky-500/30";
-                      else if (hasWork) bgColor = "bg-yellow-500/30";
-                    }
+                    const k = kindOfRow(row, t);
+                    const lab = row?.dia == null ? "-" : typeof row.dia === "number" ? `${row.dia}D` : String(row.dia).replace(/\s+/g, "");
+                    const outside = d.getMonth() !== monthIdx;
                     const cellKey = `${depot}::${name}::${fmt(d)}`;
-                    const isCellSelected = selectedCellKey === cellKey;
+                    const sel = selectedCellKey === cellKey;
+                    const work = (k === "day" || k === "night" || k === "dae") && t.in && t.in !== "-";
                     return (
-                      <div
-                        key={`${depot}::${name}_${fmt(d)}`}
+                      <button
+                        key={cellKey}
+                        className={"gc k-bg-" + k + (ci === todayColIndex ? " today" : "") + (sel ? " sel" : "") + (outside ? " outm" : "")}
                         onClick={() => handleCellTap(name, depot, d)}
-                        className={`px-1 py-1 text-[11px] leading-tight border-l border-gray-700 cursor-pointer ${bgColor} ${
-                          outside ? "opacity-50" : ""
-                        }`}
-                        style={{
-                          position: "relative",
-                          boxShadow: isCellSelected
-                            ? "inset 0 0 0 2px #60a5fa"
-                            : undefined,
-                          zIndex: isCellSelected ? 6 : undefined,
-                        }}
-                        title={`${depot} • ${name} • ${fmtWithWeekday(
-                          d
-                        )} • DIA ${dia} / ${t.in}~${
-                          t.out
-                        } (한 번 탭 선택, 또 탭하면 행로)`}
                       >
-                        <div className="font-semibold">{finalLabel}</div>
-                        <div className="mt-0.5">{t.in || "-"}</div>
-                        <div>{t.out || "-"}</div>
-                      </div>
+                        {isOverridden(name, depot, d) && <i className="dot" />}
+                        <b className={"k-" + k}>{lab}</b>
+                        {work && <span>{t.in}</span>}
+                      </button>
                     );
                   })}
                 </div>
               );
             })}
             {people.length === 0 && (
-              <div className="text-center py-8 text-xs text-gray-500">
-                "인원·그룹 관리" 로 사람을 추가하세요.
-              </div>
+              <button className="ui-gempty" onClick={() => setPickerOpen(true)}>
+                <Users size={22} />
+                <b>이 그룹에 아직 사람이 없어요</b>
+                <span>눌러서 같이 볼 사람을 추가하세요</span>
+              </button>
             )}
           </div>
         </div>
       </div>
-      <div className="mt-1 text-[10px] text-gray-400 text-center">
-        주 이동은 ← / → 스와이프 · 이름을 꾹 눌러 순서 변경
+      <div className="ui-muted" style={{ fontSize: "calc(11.5px * var(--ui-fs, 1))", textAlign: "center", margin: "10px 0 4px" }}>
+        좌우로 밀면 주 이동 · 이름을 꾹 눌러 순서 변경 · 칸을 두 번 누르면 행로표
       </div>
+
+      <BottomSheet
+        open={pickerOpen}
+        onClose={() => {
+          setPickerOpen(false);
+          setEditingGroupId(null);
+        }}
+        tall
+        label="그룹 편집"
+        head={
+          <div>
+            <div className="ui-sub">그룹 편집</div>
+            {editingGroupId ? (
+              <div className="ui-row" style={{ marginTop: 6 }}>
+                <input
+                  autoFocus
+                  className="ui-input"
+                  style={{ height: 42 }}
+                  value={editingLabel}
+                  placeholder="그룹 이름"
+                  onChange={(e) => setEditingLabel(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && saveLabel()}
+                />
+                <button className="ui-pill warn" style={{ height: 42 }} onClick={saveLabel}>
+                  저장
+                </button>
+              </div>
+            ) : (
+              <div className="ui-between" style={{ marginTop: 2 }}>
+                <div style={{ fontSize: "calc(20px * var(--ui-fs, 1))", fontWeight: 800, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {activeGroup?.label || "그룹"}
+                </div>
+                <div className="ui-row">
+                  <button
+                    className="ui-pill"
+                    style={{ height: 32 }}
+                    onClick={() => {
+                      setEditingGroupId(activeGroup?.id);
+                      setEditingLabel(activeGroup?.label || "");
+                    }}
+                  >
+                    이름 변경
+                  </button>
+                  <button className="ui-pill" style={{ height: 32, color: "var(--accent-red)" }} disabled={groups.length <= 1} onClick={handleDeleteGroup}>
+                    삭제
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        }
+      >
+        <div className="ui-lbl">그룹 인원 ({people.length}명) · 눌러서 빼기</div>
+        <div className="ui-namelist">
+          {people.length === 0 && <span className="ui-muted" style={{ fontSize: 13 }}>아래에서 추가하세요</span>}
+          {people.map(({ name, depot }) => (
+            <button key={`${depot}::${name}`} onClick={() => removePerson(name, depot)} style={{ borderColor: "var(--accent)", color: "var(--accent)", fontWeight: 700 }}>
+              {name}
+              {depot !== selectedDepot ? ` · ${depot}` : ""} ✕
+            </button>
+          ))}
+        </div>
+        <div className="ui-lbl">사람 추가</div>
+        <div className="ui-row">
+          <label className="ui-pill" style={{ position: "relative", height: 42, flex: "none" }}>
+            {pickerDepot}
+            <ChevronDown size={14} />
+            <select value={pickerDepot} onChange={(e) => setPickerDepot(e.target.value)} style={{ position: "absolute", inset: 0, opacity: 0 }}>
+              {DEPOTS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </label>
+          <input className="ui-input" style={{ height: 42 }} placeholder="이름 검색" value={filterText} onChange={(e) => setFilterText(e.target.value)} />
+        </div>
+        <div className="ui-namelist" style={{ paddingBottom: 16 }}>
+          {selectableNames.length === 0 && (
+            <span className="ui-muted" style={{ fontSize: 13 }}>
+              {filterText.trim() ? "검색 결과가 없어요" : "추가할 사람이 없어요"}
+            </span>
+          )}
+          {selectableNames.map((n) => (
+            <button key={`${pickerDepot}::${n}`} onClick={() => addPerson(n, pickerDepot)}>
+              + {n}
+            </button>
+          ))}
+        </div>
+      </BottomSheet>
     </div>
   );
 }
+
