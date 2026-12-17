@@ -1,6 +1,6 @@
 // 홈 맨 위 — 근무 중일 때 "다음 할 일" (승강장 이동·출고 입력·대기실 복귀·셔틀·하차·퇴근)
 import React from "react";
-import { BellRing, ChevronRight, Bus } from "lucide-react";
+import { BellRing, ChevronRight, Bus, RefreshCw } from "lucide-react";
 import { buildTimeline, hm, placeLabel, dayTypeOf, RULES } from "../crew/engine";
 
 const nowMin = () => {
@@ -102,8 +102,9 @@ export function actionsOf(segs, crew, me) {
         const go = segs[i + 1];
         if (go?.type === "DRIVE" && !/승강장/.test(s.text || "")) {
           const slack = go.s - s.s; // 회차 여유 (출발 − 도착)
-          out.push({ t: go.s - 4.5, imp: 3, title: "출발 신호", sub: `${s.where} ${go.leg.no} ${hms(go.s)} 출발 · 회차 ${dur(slack)}` });
-          out.push({ t: go.s, imp: 3, title: `${s.where} ${go.leg.no} 출발`, sub: `회차 ${dur(slack)} · → ${go.leg.to} ${hm(go.e)} 도착` });
+          const tinfo = { where: s.where, no: go.leg.no, arr: s.s, dep: go.s };
+          out.push({ t: go.s - 4.5, imp: 3, turn: tinfo, title: "출발 신호", sub: `${s.where} ${go.leg.no} ${hms(go.s)} 출발 · 회차 ${dur(slack)}` });
+          out.push({ t: go.s, imp: 3, turn: tinfo, title: `${s.where} ${go.leg.no} 출발`, sub: `회차 ${dur(slack)} · → ${go.leg.to} ${hm(go.e)} 도착` });
         }
         break;
       }
@@ -140,6 +141,7 @@ export function actionsOf(segs, crew, me) {
           out.push({
             t: s.e,
             imp: 3,
+            turn: go?.type === "DRIVE" ? { where: L.to, no: go.leg.no, arr: s.e, dep: go.s } : null,
             title: go?.type === "DRIVE" ? `${L.to} 도착 · 회차 ${dur(go.s - s.e)}` : `${L.to} 도착 · 회차`,
             sub: go?.type === "DRIVE" ? `${hms(s.e)} 도착 → ${hms(go.s)} ${go.leg.no} 출발 · 신호 ${hms(go.s - 4.5)}` : "",
           });
@@ -215,7 +217,9 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
   const [a0, ...rest] = acts;
   const m0 = a0.t - t;
   const urg = m0 <= 5 ? "hot" : m0 <= 15 ? "soon" : "";
-  const busAct = acts.slice(0, 5).find((a) => a.bus && a.t - a0.t <= 40 && a !== a0) || null;
+  // 회차 중이거나 곧 회차면 회차 줄, 교대·하차 뒤 셔틀이면 셔틀 줄
+  const turnAct = (acts.slice(0, 3).find((a) => a.turn && a.turn.dep - t <= 40) || {}).turn || null;
+  const busAct = turnAct ? null : acts.slice(0, 5).find((a) => a.bus && a.t - a0.t <= 40 && a !== a0) || null;
   return (
     <button type="button" className={"nx ui-today " + urg} onClick={onOpen}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -239,6 +243,19 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
             {a0.sub && <small>{a0.sub}</small>}
           </div>
         </div>
+        {turnAct && (
+          <div className="nx-bus nx-turn">
+            <RefreshCw size={15} />
+            <b>
+              {turnAct.where} {turnAct.no} {hms(turnAct.dep)} 출발
+            </b>
+            <i>{left(turnAct.dep - t)}</i>
+            <small>
+              회차 {dur(turnAct.dep - turnAct.arr)} ({hms(turnAct.arr)} 도착 → {hms(turnAct.dep)} 출발) · 신호 {hms(turnAct.dep - 4.5)}
+              {turnAct.dep - 4.5 > t ? ` · ${left(turnAct.dep - 4.5 - t).replace(" 남음", "")} 뒤` : " · 신호 났음"}
+            </small>
+          </div>
+        )}
         {(() => {
           // 셔틀: 곧 탈 셔틀은 따로 크게
           const b = busAct;
@@ -256,7 +273,7 @@ export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
         })()}
         {rest.length > 0 && (
           <div className="nx-rest">
-            {rest.filter((a) => a !== busAct).slice(0, 4).map((a, i) => (
+            {rest.filter((a) => a !== busAct && !(turnAct && a.turn)).slice(0, 4).map((a, i) => (
               <span key={i} className={a.imp >= 3 ? "imp" : ""}>
                 <b>{hms(a.t)}</b> {a.title}
                 <i>{left(a.t - t).replace(" 남음", "")}</i>
