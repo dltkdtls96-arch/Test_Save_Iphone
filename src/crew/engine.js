@@ -415,10 +415,10 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
     // 주박 → 기상(첫 열차 60분 전)
     const wake = f.dep - RULES.wakeBefore;
     if (isBase(f.from)) {
-      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 · 주박", 1, { sid: `${key}m` });
+      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 전 · 기지 휴게 (잠)", 1, { sid: `${key}m` });
       chain(out, day, morning, depot, f.from, wake, { start: "기상 · 기지" });
     } else if (fSite) {
-      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 · 주박", 1, { sid: `${key}m` });
+      seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 전 · 기지 휴게 (잠)", 1, { sid: `${key}m` });
       const a = Math.max(wake + 15, f.dep - 20);
       seg(out, wake, a - 10, fSite, "B_WAIT", "기상 · 기지", 1);
       seg(out, a - 10, a, fSite, "BUS", "역으로 이동", 1);
@@ -458,8 +458,8 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
       if (!isBase(r.loc) && siteOfStation(r.loc)) {
         // 내린 뒤 셔틀은 퇴근과 같은 규칙 (여유 있으면 대기실 입력 → 첫 셔틀)
         const a = finishDay(out, day, r.loc, r.t, r.t + 15, siteOfStation(r.loc), "기지", car);
-        seg(out, a, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 주박", 1, { sid: `${key}e` });
-      } else seg(out, r.t, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 주박", 1, { sid: `${key}e` });
+        seg(out, a, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 다음날 출고까지 휴게 (잠)", 1, { sid: `${key}e` });
+      } else seg(out, r.t, 1440 + 60, wSite, "B_SLEEP", "야간기지입고 · 다음날 출고까지 휴게 (잠)", 1, { sid: `${key}e` });
     } else seg(out, r.t + 5, 1440 + 60, null, "SLEEP", `${where} 주박`, 1, { where });
     return { segs: tidy(out), kind: "night", key };
   }
