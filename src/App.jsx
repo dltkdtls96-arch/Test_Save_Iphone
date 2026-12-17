@@ -34,6 +34,7 @@ import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
 import DateBar, { krDate } from "./components/ui/DateBar";
 import { toast, toastError } from "./components/ui/toast";
+import { ro } from "./components/ui/josa";
 import { useUiPrefs } from "./uiPrefs";
 import {
   ChevronLeft,
@@ -2465,7 +2466,7 @@ export default function App() {
       hasTodayName,
       curTimes: (() => {
         const t = computeInOut(row, selectedDate, holidaySet);
-        return t.in && t.in !== "-" ? `${t.in} → ${t.out}` : "";
+        return t.in && t.in !== "-" ? `출근 ${t.in} · 퇴근 ${t.out}${t.isNight ? "(다음날)" : ""}` : "";
       })(),
     });
   }
@@ -2525,6 +2526,56 @@ export default function App() {
       window.removeEventListener("orientationchange", set);
     };
   }, []);
+  // 각 화면 높이 = 탭바 실제 위치 바로 위까지
+  //  (아이폰 홈화면 앱은 innerHeight·100dvh 가 실제 보이는 영역과 달라서 계산 대신 직접 잼)
+  const fitScreens = React.useCallback(() => {
+    const nav = tabbarRef.current;
+    if (!nav || !nav.isConnected) return;
+    const tbTop = nav.getBoundingClientRect().top;
+    if (!(tbTop > 100)) return;
+    document.querySelectorAll(".ui-screen, .ui-scroll").forEach((el) => {
+      const top = el.getBoundingClientRect().top;
+      const h = Math.max(220, Math.floor(tbTop - top - 2));
+      if (el.style.height !== `${h}px`) el.style.height = `${h}px`;
+    });
+  }, []);
+  useLayoutEffect(() => {
+    fitScreens();
+    const r = requestAnimationFrame(fitScreens);
+    const t1 = setTimeout(fitScreens, 120);
+    const t2 = setTimeout(fitScreens, 450);
+    return () => {
+      cancelAnimationFrame(r);
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [selectedTab, showSetupWizard, rosterEditMode, fitScreens]);
+  useEffect(() => {
+    const on = () => {
+      fitScreens();
+      setTimeout(fitScreens, 300);
+    };
+    window.addEventListener("resize", on);
+    window.addEventListener("orientationchange", on);
+    window.visualViewport?.addEventListener("resize", on);
+    document.addEventListener("visibilitychange", on);
+    let ro = null;
+    const t = setTimeout(() => {
+      if (tabbarRef.current) {
+        ro = new ResizeObserver(on);
+        ro.observe(tabbarRef.current);
+      }
+      on();
+    }, 50);
+    return () => {
+      clearTimeout(t);
+      ro?.disconnect();
+      window.removeEventListener("resize", on);
+      window.removeEventListener("orientationchange", on);
+      window.visualViewport?.removeEventListener("resize", on);
+      document.removeEventListener("visibilitychange", on);
+    };
+  }, [fitScreens]);
   // 하단 탭바 실제 높이 → CSS 변수 (화면 높이 계산용)
   useLayoutEffect(() => {
     const el = tabbarRef.current;
@@ -2706,14 +2757,25 @@ export default function App() {
                         {a.t.isNight ? "야간" : off ? "" : a.t.combo === "토" ? "토요일" : a.t.combo === "휴" ? "휴일" : "평일"}
                       </span>
                     </div>
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 10, whiteSpace: "nowrap" }}>
+                    <div style={{ display: "flex", alignItems: "flex-end", gap: 14, whiteSpace: "nowrap", margin: "2px 0 4px" }}>
                       <span className={"big k-" + a.kind}>{a.label}</span>
-                      {!off && a.t.in !== "-" && (
-                        <span className="time">
-                          {a.t.in} <span className="ui-muted">→</span> {a.t.out}
-                        </span>
+                      {!off && a.t.in !== "-" ? (
+                        <div className="ui-tt">
+                          <div>
+                            <small>출근</small>
+                            <b>{a.t.in}</b>
+                          </div>
+                          <div>
+                            <small>퇴근</small>
+                            <b>
+                              {a.t.out}
+                              {a.t.isNight && <i>다음날</i>}
+                            </b>
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="time ui-muted">쉬는 날</span>
                       )}
-                      {off && <span className="time ui-muted">쉬는 날</span>}
                     </div>
                     <div className="ui-sub" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontWeight: 500 }}>
                       {mini(b, n1, isT ? "내일" : wkd[n1.getDay()])} · {mini(c, n2, isT ? "모레" : wkd[n2.getDay()])}
@@ -2794,9 +2856,9 @@ export default function App() {
                   });
                   const rows = Math.floor(last / 7) + 1;
                   const cells = all.slice(0, rows * 7);
-                  const cellH = calAreaH ? (calAreaH - (rows - 1) * 3 - 2) / rows : 80;
-                  const showIn = cellH >= 50 * uiFs;
-                  const showOut = cellH >= 66 * uiFs;
+                  const cellH = calAreaH ? (calAreaH - (rows - 1) * 5 - 4) / rows : 80;
+                  const showIn = cellH >= 60 * uiFs;
+                  const showOut = cellH >= 78 * uiFs;
                   const activeName = tempName || myName;
                   return (
                     <div
@@ -3103,13 +3165,23 @@ export default function App() {
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: "calc(16px * var(--ui-fs, 1))", fontWeight: 800, whiteSpace: "nowrap" }}>
-                    {off ? <span className="ui-muted">쉬는 날</span> : (
-                      <>
-                        {routeIn} <span className="ui-muted">→</span> {routeOut}
-                      </>
-                    )}
-                  </div>
+                  {off ? (
+                    <span className="ui-muted" style={{ fontWeight: 700 }}>쉬는 날</span>
+                  ) : (
+                    <div className="ui-tt sm">
+                      <div>
+                        <small>출근</small>
+                        <b>{routeIn}</b>
+                      </div>
+                      <div>
+                        <small>퇴근</small>
+                        <b>
+                          {routeOut}
+                          {routeT.isNight && <i>다음날</i>}
+                        </b>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -3377,7 +3449,7 @@ export default function App() {
         onApply={(opt) => {
           const undo = snapshotForUndo();
           setOverride(selectedDepot, dutyModal.date, dutyModal.name, opt);
-          toast(`${dutyModal.name} ${krDate(dutyModal.date)} → ${opt}`, { onAction: undo });
+          toast(`${dutyModal.name} ${krDate(dutyModal.date)} ${ro(opt)} 바꿨어요`, { onAction: undo });
           setDutyModal({ open: false, date: null, name: null });
         }}
         onClear={() => {
@@ -3499,9 +3571,9 @@ export default function App() {
             }
           }
           const what = newCode
-            ? `${targetName} → ${newCode.replace(/d$/i, "D")}`
-            : `${oldName} → ${newName}`;
-          toast(scope === "today" ? `${md} ${what}` : `앞으로 계속 · ${what}`, { onAction: undo });
+            ? `${targetName} ${ro(newCode.replace(/d$/i, "D"))} 바꿨어요`
+            : `"${oldName}" 이름을 "${newName}"(으)로 바꿨어요`;
+          toast(scope === "today" ? `${md} · ${what}` : `앞으로 계속 · ${what}`, { onAction: undo });
         }}
       />
     </div>
