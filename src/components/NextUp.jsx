@@ -73,7 +73,8 @@ function actionsOf(segs) {
   return out.sort((a, b) => a.t - b.t);
 }
 
-export default function NextUp({ depot, row, inOut, holidaySet, onOpen }) {
+// 근무 중이면 { now, acts } — 아니면 null
+export function useNextUp({ depot, row, inOut, holidaySet }) {
   const [t, setT] = React.useState(nowMin);
   React.useEffect(() => {
     const id = setInterval(() => setT(nowMin()), 15000);
@@ -84,60 +85,70 @@ export default function NextUp({ depot, row, inOut, holidaySet, onOpen }) {
       document.removeEventListener("visibilitychange", vis);
     };
   }, []);
-  const today = React.useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, [Math.floor(t / 1440)]);
+  const dayKey = new Date().toDateString();
   const segs = React.useMemo(() => {
     if (!row || (depot !== "안심" && depot !== "월배")) return [];
     try {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
       const tm = new Date(today);
       tm.setDate(tm.getDate() + 1);
       return buildTimeline({ depot, row, inOut, date: today, holidaySet, nextDayType: dayTypeOf(tm, holidaySet) }).segs;
     } catch {
       return [];
     }
-  }, [depot, row, inOut, holidaySet, today]);
+  }, [depot, row?.dia, inOut?.in, inOut?.out, holidaySet, dayKey]);
   if (!segs.length) return null;
   const start = segs[0].s,
     end = segs[segs.length - 1].e;
-  if (t < start - 30 || t > end) return null;
+  // 출근 30분 전부터 퇴근까지
+  if (t < start || t > end) return null;
   const acts = actionsOf(segs).filter((a) => a.t > t - 0.5);
   if (!acts.length) return null;
+  return { t, acts };
+}
+
+// 홈 "오늘" 카드 자리에 들어가는 다음 할 일 카드
+export default function NextUp({ data, dia, outTime, night, onOpen, kind }) {
+  if (!data) return null;
+  const { t, acts } = data;
   const [a0, ...rest] = acts;
   const m0 = a0.t - t;
   const urg = m0 <= 5 ? "hot" : m0 <= 15 ? "soon" : "";
   return (
-    <button type="button" className={"nx " + urg} onClick={onOpen}>
-      <div className="nx-top">
-        <span className="nx-lb">
-          <BellRing size={13} /> 다음 할 일
-        </span>
-        <span className="nx-go">
-          지도 <ChevronRight size={13} />
-        </span>
+    <button type="button" className={"nx ui-today " + urg} onClick={onOpen}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="nx-top">
+          <span className="nx-lb">
+            <BellRing size={13} /> 다음 할 일
+          </span>
+          <span className="nx-go">
+            <b className={"k-" + (kind || "day")}>{dia}</b>
+            {outTime && outTime !== "-" ? ` · 퇴근 ${outTime}${night ? " 다음날" : ""}` : ""}
+            <ChevronRight size={13} />
+          </span>
+        </div>
+        <div className="nx-main">
+          <div className="nx-left">
+            <b>{left(m0)}</b>
+            <small>{hm(a0.t)}</small>
+          </div>
+          <div className="nx-what">
+            <b>{a0.title}</b>
+            {a0.sub && <small>{a0.sub}</small>}
+          </div>
+        </div>
+        {rest.length > 0 && (
+          <div className="nx-rest">
+            {rest.slice(0, 4).map((a, i) => (
+              <span key={i} className={a.imp >= 3 ? "imp" : ""}>
+                <b>{hm(a.t)}</b> {a.title}
+                <i>{left(a.t - t).replace(" 남음", "")}</i>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
-      <div className="nx-main">
-        <div className="nx-left">
-          <b>{left(m0)}</b>
-          <small>{hm(a0.t)}</small>
-        </div>
-        <div className="nx-what">
-          <b>{a0.title}</b>
-          {a0.sub && <small>{a0.sub}</small>}
-        </div>
-      </div>
-      {rest.length > 0 && (
-        <div className="nx-rest">
-          {rest.slice(0, 3).map((a, i) => (
-            <span key={i} className={a.imp >= 3 ? "imp" : ""}>
-              <b>{hm(a.t)}</b> {a.title}
-              <i>{left(a.t - t).replace(" 남음", "")}</i>
-            </span>
-          ))}
-        </div>
-      )}
     </button>
   );
 }
