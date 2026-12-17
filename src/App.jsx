@@ -33,6 +33,7 @@ import DutySheet from "./components/DutySheet";
 import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
 import CrewLive from "./components/CrewLive";
+import NextUp from "./components/NextUp";
 import DateBar, { krDate } from "./components/ui/DateBar";
 import { toast, toastError } from "./components/ui/toast";
 import { ro } from "./components/ui/josa";
@@ -2812,6 +2813,18 @@ export default function App() {
                 <ChevronDown size={15} />
               </button>
             </div>
+            {myName && (() => {
+              const r0 = rowAtDateForNameWithOverride(myName, today);
+              return (
+                <NextUp
+                  depot={selectedDepot}
+                  row={r0}
+                  inOut={computeInOut(r0, today, holidaySet)}
+                  holidaySet={holidaySet}
+                  onOpen={() => setSelectedTab("live")}
+                />
+              );
+            })()}
             {(() => {
               const person = tempName || myName;
               const d0 = calHasSelection ? selectedDate : today;
