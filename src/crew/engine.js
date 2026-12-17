@@ -191,8 +191,6 @@ function goToBase(out, site, day, t0, deadline) {
 function goToStation(out, site, day, t0, deadline, preferAt) {
   let bus = preferAt != null ? nearestBusTo(site, day, preferAt, deadline) : lastBusBy(site, "base", day, deadline, t0);
   if (bus != null && bus < t0 - 15) bus = lastBusBy(site, "base", day, deadline, t0);
-  // 출근 무렵 셔틀을 타면 역에서 40분 넘게 기다려야 할 때 → 늦게까지 기지에 있다가 시간 맞는 셔틀로
-  if (bus != null && preferAt != null && deadline - (bus + BUS_RIDE) > 40) bus = lastBusBy(site, "base", day, deadline, t0) ?? bus;
   if (bus == null) {
     const s = Math.max(t0, deadline - 12);
     seg(out, s, s + 10, site, "BUS", "역으로 이동 (셔틀 없음)", 1);
@@ -282,7 +280,13 @@ function bridge(out, day, loc, t, next, homeSite, opts = {}) {
       if (!opts.start && out.length >= 3) {
         // 기지에 막 들어온 경우: 식사 여부
       }
-      seg(out, a, platAt, nSite, "S_WAIT", "대기실 · 입력", 2);
+      // 출근 무렵 셔틀 다음 것도 시간 맞으면 → 그 사이는 "역 대기실 or 아직 기지" (둘 다 가능)
+      const b1 = a - BUS_RIDE;
+      const nb = opts.preferBus != null ? firstBusAfter(nSite, "base", day, b1 + 1) : null;
+      if (nb != null && nb - b1 <= 40 && nb + BUS_RIDE <= platAt - 10) {
+        seg(out, a, nb + BUS_RIDE, nSite, "S_WAIT", `${hm(b1)} 셔틀이면 역 대기실 · ${hm(nb)} 셔틀이면 아직 기지`, 1, { orType: "B_WAIT" });
+        seg(out, nb + BUS_RIDE, platAt, nSite, "S_WAIT", "대기실 · 입력", 2);
+      } else seg(out, a, platAt, nSite, "S_WAIT", "대기실 · 입력", 2);
       seg(out, platAt, dep, nSite, "S_PLAT", `승강장 · ${next.no} 승계`, 3);
       return;
     }
