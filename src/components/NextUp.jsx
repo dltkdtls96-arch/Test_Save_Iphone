@@ -58,7 +58,10 @@ function actionsOf(segs) {
         if (L.k === "F") out.push({ t: s.s, imp: 3, title: `${L.no} 출고`, sub: `${L.from} → ${L.to}` });
         else if (prev?.type !== "S_PLAT" && prev?.type !== "TURN") out.push({ t: s.s, imp: 3, title: `${L.no} 승계`, sub: `${L.from} 출발` });
         const nx = segs[i + 1];
-        if (!nx || (nx.type !== "TURN" && !(nx.type === "S_PLAT" && nx.e - nx.s < 25)))
+        if (nx?.type === "TURN" && !/승강장/.test(nx.text || "")) {
+          const go = segs[i + 2];
+          out.push({ t: s.e, imp: 1, title: `${L.to} 회차`, sub: go?.type === "DRIVE" ? `${go.leg.no} ${hm(go.s)} 출발` : "" });
+        } else if (!nx || (nx.type !== "TURN" && !(nx.type === "S_PLAT" && nx.e - nx.s < 25)))
           out.push({ t: s.e, imp: 2, title: L.k === "G" ? "입고 끝" : `${L.to} 도착 · 하차`, sub: `${L.no}` });
         break;
       }

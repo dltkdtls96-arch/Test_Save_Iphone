@@ -471,15 +471,19 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     const pts = [];
     const segs = me.segs;
     pts.push({ t: segs[0].s, label: "출근 전" });
-    for (const s of segs) {
+    segs.forEach((s, i) => {
       if (s.type === "DRIVE") {
         const L = s.leg;
-        pts.push({ t: s.s, label: L.k === "F" ? `${L.no} 출고` : `${L.from} ${L.no} 승계` });
-        pts.push({ t: s.e, label: L.k === "G" ? "입고 끝" : `${L.to} 하차` });
+        const prev = segs[i - 1],
+          next = segs[i + 1];
+        const fromTurn = prev?.type === "TURN" && !/승강장/.test(prev.text || "");
+        pts.push({ t: s.s, label: L.k === "F" ? `${L.no} 출고` : fromTurn ? `${L.from} ${L.no} 출발` : `${L.from} ${L.no} 승계` });
+        pts.push({ t: s.e, label: L.k === "G" ? "입고 끝" : next?.type === "TURN" ? `${L.to} 회차` : `${L.to} 하차` });
+        return;
       } else if (s.type === "BUS") pts.push({ t: s.s, label: s.text.includes("기지") ? "셔틀 → 기지" : "셔틀 → 역" });
       else if (s.type === "MEAL") pts.push({ t: s.s, label: "식사" });
       else if (s.type === "B_YARD") pts.push({ t: s.s, label: "출고선" });
-    }
+    });
     const last = segs[segs.length - 1];
     if (last.e < 1440) pts.push({ t: last.e, label: "퇴근" });
     // 같은 곳 연달아(회차 하차→곧 승계)는 승계만
