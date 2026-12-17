@@ -14,16 +14,16 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--tabbar-h));
-  height: calc(100dvh - var(--tabbar-h));
+  height: calc(var(--app-h, 100vh) - var(--tabbar-h));
   padding: 10px var(--ui-pad) 6px;
   overflow: hidden;
+  animation: ui-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .ui-scroll {
   box-sizing: border-box;
-  height: calc(100vh - var(--tabbar-h));
-  height: calc(100dvh - var(--tabbar-h));
+  height: calc(var(--app-h, 100vh) - var(--tabbar-h));
   overflow-y: auto;
+  animation: ui-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   padding: 10px var(--ui-pad) 16px;
@@ -185,12 +185,12 @@
 .ui-backdrop { position: fixed; inset: 0; z-index: 100000; background: rgba(0, 0, 0, 0.55); animation: ui-fade 0.18s ease-out; }
 .ui-sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 100001; margin: 0 auto; max-width: 560px;
-  max-height: 90vh; max-height: 90dvh; display: flex; flex-direction: column;
+  max-height: calc(var(--app-h, 100vh) * 0.9); display: flex; flex-direction: column;
   background: var(--surface); color: var(--text-main);
   border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.35);
-  animation: ui-up 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: ui-sheet-up 0.38s cubic-bezier(0.2, 0.9, 0.25, 1.08);
 }
-.ui-sheet.tall { height: 90vh; height: 90dvh; }
+.ui-sheet.tall { height: calc(var(--app-h, 100vh) * 0.9); }
 .ui-grab { width: 40px; height: 5px; border-radius: 3px; background: var(--border-strong); margin: 8px auto 6px; }
 .ui-sheet-head { flex: none; padding: 0 var(--ui-pad) 6px; }
 .ui-sheet-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 var(--ui-pad) 10px; }
@@ -254,5 +254,84 @@
 .ui-crash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: var(--bg-base); color: var(--text-main); }
 
 /* 사용자 글꼴 */
-html[data-ui-font] body, html[data-ui-font] button, html[data-ui-font] input, html[data-ui-font] select { font-family: var(--ui-font) !important; }
-.app-root-h { height: 100vh; height: 100dvh; }
+html[data-ui-font] body, html[data-ui-font] body * { font-family: var(--ui-font) !important; }
+.app-root-h { height: var(--app-h, 100vh); }
+
+/* ============================================================
+   움직임 · 입체감
+   ============================================================ */
+@keyframes ui-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes ui-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes ui-pop { 0% { transform: scale(0.92); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes ui-today-pulse { 0%, 100% { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 0 rgba(10, 132, 255, 0.0); } 50% { box-shadow: inset 0 0 0 2px var(--accent), 0 0 14px 2px rgba(10, 132, 255, 0.35); } }
+.ui-fade { animation: ui-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ui-rgrid { animation: ui-pop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* 누를 때 눌리는 느낌 */
+.ui-cell, .ui-rchip, .ui-code, .ui-pill, .ui-iconbtn, .ui-btn, .ui-today, .ui-seg > button,
+.ui-scope > button, .ui-namelist button, .ui-tabbar button {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, background-color 0.2s ease, filter 0.2s ease;
+}
+.ui-cell:active, .ui-rchip:active, .ui-code:active { transform: scale(0.93); filter: brightness(1.15); }
+.ui-pill:active, .ui-iconbtn:active, .ui-btn:active, .ui-scope > button:active, .ui-namelist button:active { transform: scale(0.95); }
+.ui-today:active { transform: scale(0.98); }
+.ui-tabbar button:active { transform: scale(0.88); }
+.ui-tabbar button svg { transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.ui-tabbar button.text-blue-400 svg { transform: translateY(-1px) scale(1.12); }
+
+/* 분할 버튼 — 선택 표시가 옆으로 미끄러짐 */
+.ui-seg { position: relative; }
+.ui-seg::before {
+  content: ""; position: absolute; top: 3px; bottom: 3px; border-radius: 9px;
+  width: calc((100% - 6px) / var(--n, 3) - 2px);
+  left: calc(3px + (100% - 6px) / var(--n, 3) * var(--i, 0) + 1px);
+  background: var(--card-strong); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 3px 10px rgba(0, 0, 0, 0.18);
+  transition: left 0.3s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+.ui-seg:not([style*="--i"])::before { display: none; }
+.ui-seg > button { position: relative; z-index: 1; }
+.ui-seg[style*="--i"] > button[aria-selected="true"] { background: transparent; box-shadow: none; }
+
+/* 입체감: 다크 */
+html[data-theme="dark"] .ui-cell {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 55%), var(--cell-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+html[data-theme="dark"] .ui-cell.out { background: var(--cell-out-bg); box-shadow: none; }
+html[data-theme="dark"] .ui-rchip, html[data-theme="dark"] .ui-code {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 60%), var(--cell-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 5px rgba(0, 0, 0, 0.3);
+}
+html[data-theme="dark"] .ui-rchip.me { background: linear-gradient(180deg, rgba(10, 132, 255, 0.35), rgba(10, 132, 255, 0.12)); box-shadow: inset 0 0 0 2px var(--accent), 0 4px 14px rgba(10, 132, 255, 0.35); }
+html[data-theme="dark"] .ui-today, html[data-theme="dark"] .ui-sum, html[data-theme="dark"] .ui-datebar .mid,
+html[data-theme="dark"] .ui-pill, html[data-theme="dark"] .ui-iconbtn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.01)), var(--surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+/* 입체감: 라이트 */
+html:not([data-theme="dark"]) .ui-cell, html:not([data-theme="dark"]) .ui-rchip, html:not([data-theme="dark"]) .ui-code {
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(0, 0, 0, 0.07);
+}
+html:not([data-theme="dark"]) .ui-today, html:not([data-theme="dark"]) .ui-sum {
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+/* 오늘 칸 은은하게 빛남 */
+.ui-cell.today { animation: ui-today-pulse 2.6s ease-in-out infinite; }
+/* 오늘 카드 근무 색 빛 */
+.ui-today { position: relative; overflow: hidden; }
+.ui-today::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.9; }
+.ui-today.glow-day::before { background: radial-gradient(120% 160% at 0% 0%, rgba(255, 214, 10, 0.18), transparent 55%); }
+.ui-today.glow-night::before { background: radial-gradient(120% 160% at 0% 0%, rgba(70, 163, 255, 0.22), transparent 55%); }
+.ui-today.glow-dae::before { background: radial-gradient(120% 160% at 0% 0%, rgba(255, 159, 10, 0.2), transparent 55%); }
+.ui-today.glow-hol::before, .ui-today.glow-off::before { background: radial-gradient(120% 160% at 0% 0%, rgba(255, 69, 58, 0.12), transparent 55%); }
+.ui-today > * { position: relative; }
+.ui-today .go span:first-child { box-shadow: 0 6px 16px rgba(10, 132, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.ui-btn.primary { box-shadow: 0 6px 18px rgba(10, 132, 255, 0.35); }
+.ui-btn.warn { box-shadow: 0 6px 18px rgba(255, 214, 10, 0.25); }
+.ui-sheet { box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.45); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-screen, .ui-scroll, .ui-fade, .ui-rgrid, .ui-cell.today { animation: none; }
+  .ui-seg::before { transition: none; }
+}

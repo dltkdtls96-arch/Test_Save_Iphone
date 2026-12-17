@@ -13,6 +13,11 @@ import { applyUiPrefs } from "./uiPrefs";
 try {
   applyUiPrefs();
 } catch {}
+// 아이폰 사파리에서 눌림 효과(:active)가 동작하도록
+try {
+  document.addEventListener("touchstart", () => {}, { passive: true });
+  document.documentElement.style.setProperty("--app-h", `${window.innerHeight}px`);
+} catch {}
 
 const updateSW = registerSW({
   immediate: true,

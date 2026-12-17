@@ -2507,6 +2507,24 @@ export default function App() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [selectedTab, showSetupWizard]);
+  // 실제 보이는 화면 높이 → CSS 변수 (아이폰 홈화면 앱에서 100dvh 가 상태바만큼 어긋나는 문제 방지)
+  useLayoutEffect(() => {
+    const set = () => {
+      const ae = document.activeElement;
+      const typing = ae && /^(input|textarea)$/i.test(ae.tagName || "") && ae.type !== "date" && ae.type !== "month";
+      if (typing) return; // 키보드 올라와도 화면 높이는 그대로
+      document.documentElement.style.setProperty("--app-h", `${window.innerHeight}px`);
+    };
+    set();
+    window.addEventListener("resize", set);
+    window.addEventListener("orientationchange", set);
+    const t = setTimeout(set, 400);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("resize", set);
+      window.removeEventListener("orientationchange", set);
+    };
+  }, []);
   // 하단 탭바 실제 높이 → CSS 변수 (화면 높이 계산용)
   useLayoutEffect(() => {
     const el = tabbarRef.current;
@@ -2674,11 +2692,10 @@ export default function App() {
               );
               return (
                 <button
-                  className="ui-today"
+                  className={"ui-today glow-" + a.kind}
                   onClick={() => {
                     setRouteTargetName(tempName || "");
-                    setRoutePage(0);
-                    setSelectedTab("route");
+                    triggerRouteTransition();
                   }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -2875,7 +2892,7 @@ export default function App() {
               const short = vpH < 800;
               const narrow = vpW < 350;
               const seg = (
-                <div className="ui-seg" role="tablist" aria-label="정렬" style={short ? { flex: "none" } : { marginTop: 8 }}>
+                <div className="ui-seg" role="tablist" aria-label="정렬" style={{ ...(short ? { flex: "none" } : { marginTop: 8 }), "--i": ["person", "dia", "name"].indexOf(orderMode), "--n": 3 }}>
                   {[
                     ["person", "순번"],
                     ["dia", "DIA"],
@@ -2971,6 +2988,7 @@ export default function App() {
                     </div>
                   )}
                   <RosterBoard
+                    key={`rb-${fmt(selectedDate)}-${orderMode}`}
                     entries={rosterEntries}
                     grouped={orderMode === "dia"}
                     editMode={rosterEditMode}
@@ -2984,14 +3002,26 @@ export default function App() {
                       onEnd: swipeRosterP0.onEnd(goPrevDay, goNextDay),
                       style: swipeRosterP0.style,
                     }}
-                    onTap={(e) => {
+                    onTap={(e, ev) => {
                       if (rosterEditMode) {
                         openPersonEditModal(e.name, e.row);
                         return;
                       }
-                      setRouteTargetName(e.name === myName ? "" : e.name);
-                      setRoutePage(0);
-                      setSelectedTab("route");
+                      const btn = ev?.currentTarget;
+                      try {
+                        btn?.animate(
+                          [
+                            { transform: "scale(1)", filter: "brightness(1)" },
+                            { transform: "scale(1.12)", filter: "brightness(1.35)", boxShadow: "0 0 18px rgba(10,132,255,0.55)" },
+                            { transform: "scale(1)", filter: "brightness(1)" },
+                          ],
+                          { duration: 260, easing: "cubic-bezier(0.22,1,0.36,1)" }
+                        );
+                      } catch {}
+                      setTimeout(() => {
+                        setRouteTargetName(e.name === myName ? "" : e.name);
+                        triggerRouteTransition();
+                      }, 120);
                     }}
                   />
                   <div className="ui-muted" style={{ fontSize: "calc(11.5px * var(--ui-fs, 1))", textAlign: "center", margin: "10px 0 4px" }}>
@@ -3051,7 +3081,7 @@ export default function App() {
                 onToday={() => setSelectedDate(today)}
               />
             </div>
-            <div className="ui-seg" role="tablist" style={{ marginTop: 8 }}>
+            <div className="ui-seg" role="tablist" style={{ marginTop: 8, "--i": routePage, "--n": 3 }}>
               {["행로표", "출근 알람", "중간 알람"].map((t, i) => (
                 <button key={t} role="tab" aria-selected={routePage === i} onClick={() => setRoutePage(i)}>
                   {t}
@@ -3083,7 +3113,7 @@ export default function App() {
                 </div>
               );
             })()}
-            <div id="route-panel0" style={{ marginTop: 8 }}>
+            <div id="route-panel0" key={`rp-${routePage}`} className="ui-fade" style={{ marginTop: 8 }}>
               {routePage === 0 && (
                 <div
                   ref={swipeRouteP0.ref}
@@ -3216,8 +3246,7 @@ export default function App() {
         <FixedTabbarPortal>
           <nav
             ref={tabbarRef}
-            className="bg-gray-900/90 backdrop-blur-md border-t border-gray-700 fixed left-0 right-0 bottom-0 pt-2"
-            style={{ paddingBottom: "max(6px, env(safe-area-inset-bottom))" }}
+            className="bg-gray-900/90 backdrop-blur-md border-t border-gray-700 fixed left-0 right-0 bottom-0 pt-3 pb-[0] ui-tabbar"
           >
             <div className="flex justify-around items-center text-gray-300 text-xs">
               <button
