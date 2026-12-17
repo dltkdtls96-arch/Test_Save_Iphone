@@ -23,7 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import PasswordSettings from "./lock/PasswordSettings";
-import { FONT_SCALES, FONTS, PALETTES, useUiPrefs, setUiPrefs } from "./uiPrefs";
+import { FONT_SCALES, FONTS, THEMES_LIGHT, THEMES_DARK, useUiPrefs, setUiPrefs } from "./uiPrefs";
 import {
   saveCommonDataToDB,
   fetchKoreanHolidaysDetailed,
@@ -1444,24 +1444,37 @@ function TextPrefsCard({ theme }) {
     (on ? "bg-indigo-500/10 border-indigo-500 text-indigo-400" : "bg-gray-800 border-gray-700 text-gray-300");
   return (
     <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
-      <div className="font-semibold mb-2">테마 색</div>
-      <div className="ui-swatches">
-        {PALETTES.map((o) => {
-          const c = dark ? o.dark : o.light;
-          return (
-            <button key={o.v} type="button" className="ui-swatch" aria-pressed={(p.palette || "blue") === o.v} onClick={() => setUiPrefs({ palette: o.v })}>
-              <span className="dots">
-                <i style={{ background: c[0] }} />
-                <i style={{ background: c[1] }} />
-                <i style={{ background: c[2] }} />
-                <i style={{ background: c[3] }} />
-              </span>
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
-      <div className="mt-1 mb-3 text-[11px] text-gray-400">큰 점 = 버튼·강조 색 · 작은 점 = 주간 · 야간 · 대기 교번 색</div>
+      {[
+        { key: "pl", title: "라이트 모드 테마", list: THEMES_LIGHT, mode: "light" },
+        { key: "pd", title: "다크 모드 테마", list: THEMES_DARK, mode: "dark" },
+      ].map((g) => (
+        <div key={g.key} className="mb-3">
+          <div className="font-semibold mb-2 flex items-center gap-2">
+            {g.title}
+            {(dark ? "dark" : "light") === g.mode && <span className="ui-badge">지금 사용 중</span>}
+          </div>
+          <div className="ui-swatches">
+            {g.list.map((o) => (
+              <button
+                key={o.v}
+                type="button"
+                className="ui-swatch"
+                aria-pressed={(p[g.key] || "blue") === o.v}
+                onClick={() => setUiPrefs({ [g.key]: o.v })}
+              >
+                <span className="bgchip" style={{ background: o.bg }}>
+                  <i style={{ background: o.c[0] }} />
+                  <i style={{ background: o.c[1] }} />
+                  <i style={{ background: o.c[2] }} />
+                  <i style={{ background: o.c[3] }} />
+                </span>
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="-mt-1 mb-3 text-[11px] text-gray-400">라이트·다크 각각 골라 두면 모드를 바꿀 때 자동으로 바뀌어요 · 큰 점 = 강조 색, 작은 점 = 주간·야간·대기</div>
       <div className="font-semibold mb-2">글자 크기</div>
       <div className="flex gap-1.5">
         {FONT_SCALES.map((o) => (

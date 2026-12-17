@@ -23,19 +23,21 @@ export const FONTS = [
     href: "https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap",
   },
 ];
-export const PALETTES = [
-  { v: "blue", label: "토스 블루", light: ["#3182f6", "#e37400", "#1688d6", "#8a3ffc"], dark: ["#4b91f7", "#ffc342", "#5bc0ff", "#c69cff"] },
-  { v: "indigo", label: "인디고", light: ["#5b5bf0", "#e8590c", "#0b8fb8", "#c2255c"], dark: ["#8b8bff", "#ffb454", "#4cd3f5", "#ff8cc6"] },
-  { v: "green", label: "민트 그린", light: ["#00a878", "#e37400", "#2f6feb", "#8a3ffc"], dark: ["#2ed3a0", "#ffc342", "#6ea8ff", "#c69cff"] },
-  { v: "coral", label: "코랄", light: ["#f2613f", "#c98800", "#2b6cb0", "#7b4fd6"], dark: ["#ff8a6b", "#ffd15c", "#63b3ff", "#b794f4"] },
-  { v: "pink", label: "로즈 핑크", light: ["#e64980", "#e8590c", "#1c7ed6", "#7048e8"], dark: ["#ff7aae", "#ffb454", "#74c0fc", "#b197fc"] },
-  { v: "mono", label: "그래파이트", light: ["#4e5968", "#e37400", "#1688d6", "#8a3ffc"], dark: ["#c9d1db", "#ffc342", "#5bc0ff", "#c69cff"] },
-];
-const DEF = { fs: 1, font: "system", palette: "blue" };
+// 테마 색 — 라이트·다크 각각 고름 (배경 + 강조 + 교번 색)
+export const THEMES_LIGHT = [{"v": "blue", "label": "화이트", "bg": "#f2f4f6", "card": "#ffffff", "c": ["#3182f6", "#e37400", "#1688d6", "#8a3ffc"]}, {"v": "sky", "label": "스카이", "bg": "#e9f2fc", "card": "#ffffff", "c": ["#1c7ed6", "#e8590c", "#0b7285", "#7048e8"]}, {"v": "indigo", "label": "라벤더", "bg": "#efeffb", "card": "#ffffff", "c": ["#5b5bf0", "#e8590c", "#0b8fb8", "#c2255c"]}, {"v": "green", "label": "민트", "bg": "#eaf5ef", "card": "#ffffff", "c": ["#00a878", "#e37400", "#2f6feb", "#8a3ffc"]}, {"v": "coral", "label": "피치", "bg": "#fbf0ea", "card": "#ffffff", "c": ["#f2613f", "#c98800", "#2b6cb0", "#7b4fd6"]}, {"v": "pink", "label": "로즈", "bg": "#fbeef3", "card": "#ffffff", "c": ["#e64980", "#e8590c", "#1c7ed6", "#7048e8"]}, {"v": "cream", "label": "크림", "bg": "#f4eee2", "card": "#fffcf6", "c": ["#9c6b30", "#d9480f", "#1c64c4", "#7c3aed"]}, {"v": "mono", "label": "그레이", "bg": "#edeef0", "card": "#ffffff", "c": ["#4e5968", "#e37400", "#1688d6", "#8a3ffc"]}];
+export const THEMES_DARK = [{"v": "blue", "label": "차콜", "bg": "#17171c", "card": "#212128", "c": ["#4b91f7", "#ffc342", "#5bc0ff", "#c69cff"]}, {"v": "oled", "label": "블랙", "bg": "#000000", "card": "#131315", "c": ["#4b91f7", "#ffc342", "#5bc0ff", "#c69cff"]}, {"v": "navy", "label": "미드나잇", "bg": "#0e1525", "card": "#172036", "c": ["#5ea2ff", "#ffc342", "#63d3ff", "#c69cff"]}, {"v": "indigo", "label": "퍼플", "bg": "#15142a", "card": "#1f1e3a", "c": ["#8b8bff", "#ffb454", "#4cd3f5", "#ff8cc6"]}, {"v": "green", "label": "포레스트", "bg": "#0f1a17", "card": "#182723", "c": ["#2ed3a0", "#ffc342", "#6ea8ff", "#c69cff"]}, {"v": "coral", "label": "에스프레소", "bg": "#1c1513", "card": "#29201d", "c": ["#ff8a6b", "#ffd15c", "#63b3ff", "#b794f4"]}, {"v": "pink", "label": "와인", "bg": "#1c1218", "card": "#2a1c24", "c": ["#ff7aae", "#ffb454", "#74c0fc", "#b197fc"]}, {"v": "mono", "label": "그래파이트", "bg": "#121212", "card": "#1e1e1e", "c": ["#c9d1db", "#ffc342", "#5bc0ff", "#c69cff"]}];
+const DEF = { fs: 1, font: "system", pl: "blue", pd: "blue" };
 
 export function getUiPrefs() {
   try {
-    return { ...DEF, ...(JSON.parse(localStorage.getItem(KEY) || "{}") || {}) };
+    const p = { ...DEF, ...(JSON.parse(localStorage.getItem(KEY) || "{}") || {}) };
+    // 예전 설정(palette 하나)을 라이트·다크 둘 다에 옮김
+    if (p.palette && !p._mig) {
+      if (THEMES_LIGHT.some((t) => t.v === p.palette)) p.pl = p.palette;
+      if (THEMES_DARK.some((t) => t.v === p.palette)) p.pd = p.palette;
+      p._mig = 1;
+    }
+    return p;
   } catch {
     return { ...DEF };
   }
@@ -55,7 +57,9 @@ export function applyUiPrefs(p = getUiPrefs()) {
     document.head.appendChild(l);
   }
   root.style.setProperty("--ui-font", f.family || "");
-  root.dataset.uiPalette = p.palette || "blue";
+  root.dataset.uiPl = p.pl || "blue";
+  root.dataset.uiPd = p.pd || "blue";
+  syncThemeColor();
   if (f.family) root.dataset.uiFont = f.v;
   else delete root.dataset.uiFont;
 }
@@ -76,4 +80,26 @@ export function useUiPrefs() {
     return () => window.removeEventListener("ui-prefs", on);
   }, []);
   return p;
+}
+
+// 상태표시줄(theme-color)도 지금 배경색과 맞춤
+export function syncThemeColor() {
+  try {
+    const root = document.documentElement;
+    const dark = root.dataset.theme === "dark";
+    const t = (dark ? THEMES_DARK : THEMES_LIGHT).find((x) => x.v === (dark ? root.dataset.uiPd : root.dataset.uiPl));
+    const bg = t ? t.bg : dark ? "#17171c" : "#f2f4f6";
+    let m = document.querySelector('meta[name="theme-color"]');
+    if (!m) {
+      m = document.createElement("meta");
+      m.name = "theme-color";
+      document.head.appendChild(m);
+    }
+    m.content = bg;
+  } catch {}
+}
+if (typeof window !== "undefined") {
+  try {
+    new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  } catch {}
 }

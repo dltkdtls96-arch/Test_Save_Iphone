@@ -374,18 +374,23 @@ html[data-theme="dark"] .ui-cell:active, html[data-theme="dark"] .ui-rchip:activ
 }
 
 /* ===== 테마 색 (설정 › 화면 › 테마 색) ===== */
-html[data-ui-palette="blue"]:not([data-theme="dark"]) { --accent: #3182f6; --accent-soft: rgba(49, 130, 246, 0.12); --dia-day: #e37400; --dia-night: #1688d6; --dia-dae: #8a3ffc; }
-html[data-ui-palette="blue"][data-theme="dark"] { --accent: #4b91f7; --accent-soft: rgba(75, 145, 247, 0.2); --dia-day: #ffc342; --dia-night: #5bc0ff; --dia-dae: #c69cff; }
-html[data-ui-palette="indigo"]:not([data-theme="dark"]) { --accent: #5b5bf0; --accent-soft: rgba(91, 91, 240, 0.12); --dia-day: #e8590c; --dia-night: #0b8fb8; --dia-dae: #c2255c; }
-html[data-ui-palette="indigo"][data-theme="dark"] { --accent: #8b8bff; --accent-soft: rgba(139, 139, 255, 0.2); --dia-day: #ffb454; --dia-night: #4cd3f5; --dia-dae: #ff8cc6; }
-html[data-ui-palette="green"]:not([data-theme="dark"]) { --accent: #00a878; --accent-soft: rgba(0, 168, 120, 0.12); --dia-day: #e37400; --dia-night: #2f6feb; --dia-dae: #8a3ffc; }
-html[data-ui-palette="green"][data-theme="dark"] { --accent: #2ed3a0; --accent-soft: rgba(46, 211, 160, 0.2); --dia-day: #ffc342; --dia-night: #6ea8ff; --dia-dae: #c69cff; }
-html[data-ui-palette="coral"]:not([data-theme="dark"]) { --accent: #f2613f; --accent-soft: rgba(242, 97, 63, 0.12); --dia-day: #c98800; --dia-night: #2b6cb0; --dia-dae: #7b4fd6; }
-html[data-ui-palette="coral"][data-theme="dark"] { --accent: #ff8a6b; --accent-soft: rgba(255, 138, 107, 0.2); --dia-day: #ffd15c; --dia-night: #63b3ff; --dia-dae: #b794f4; }
-html[data-ui-palette="pink"]:not([data-theme="dark"]) { --accent: #e64980; --accent-soft: rgba(230, 73, 128, 0.12); --dia-day: #e8590c; --dia-night: #1c7ed6; --dia-dae: #7048e8; }
-html[data-ui-palette="pink"][data-theme="dark"] { --accent: #ff7aae; --accent-soft: rgba(255, 122, 174, 0.2); --dia-day: #ffb454; --dia-night: #74c0fc; --dia-dae: #b197fc; }
-html[data-ui-palette="mono"]:not([data-theme="dark"]) { --accent: #4e5968; --accent-soft: rgba(78, 89, 104, 0.12); --dia-day: #e37400; --dia-night: #1688d6; --dia-dae: #8a3ffc; }
-html[data-ui-palette="mono"][data-theme="dark"] { --accent: #c9d1db; --accent-soft: rgba(201, 209, 219, 0.2); --dia-day: #ffc342; --dia-night: #5bc0ff; --dia-dae: #c69cff; }
+/* ===== 테마 색 (라이트·다크 따로 고름) — 배경까지 바뀜 ===== */
+html[data-ui-pl="blue"]:not([data-theme="dark"]) { --bg-base: #f2f4f6; --card-strong: #ffffff; --surface: #ffffff; --surface-2: #eef0f3; --cell-bg: #ffffff; --cell-out-bg: #f7f8fa; --card-inner: #e9ecf0; --card-soft-alt: #ffffff; --seg-pill: #ffffff; --tabbar-bg: #f2f4f6; --accent: #3182f6; --accent-soft: rgba(49, 130, 246, 0.12); --dia-day: #e37400; --dia-night: #1688d6; --dia-dae: #8a3ffc; }
+html[data-ui-pl="sky"]:not([data-theme="dark"]) { --bg-base: #e9f2fc; --card-strong: #ffffff; --surface: #ffffff; --surface-2: #e2edf9; --cell-bg: #ffffff; --cell-out-bg: #f3f8fd; --card-inner: #dbe8f6; --card-soft-alt: #ffffff; --seg-pill: #ffffff; --tabbar-bg: #e9f2fc; --accent: #1c7ed6; --accent-soft: rgba(28, 126, 214, 0.12); --dia-day: #e8590c; --dia-night: #0b7285; --dia-dae: #7048e8; }
+html[data-ui-pl="indigo"]:not([data-theme="dark"]) { --bg-base: #efeffb; --card-strong: #ffffff; --surface: #ffffff; --surface-2: #e8e8f8; --cell-bg: #ffffff; --cell-out-bg: #f6f6fd; --card-inner: #e2e2f5; --card-soft-alt: #ffffff; --seg-pill: #ffffff; --tabbar-bg: #efeffb; --accent: #5b5bf0; --accent-soft: rgba(91, 91, 240, 0.12); --dia-day: #e8590c; --dia-night: #0b8fb8; --dia-dae: #c2255c; }
+html[data-ui-pl="green"]:not([data-theme="dark"]) { --bg-base: #eaf5ef; --card-strong: #ffffff; --surface: #ffffff; --surface-2: #e2f0e9; --cell-bg: #ffffff; --cell-out-bg: #f4faf7; --card-inner: #daece2; --card-soft-alt: #ffffff; --seg-pill: #ffffff; --tabbar-bg: #eaf5ef; --accent: #00a878; --accent-soft: rgba(0, 168, 120, 0.12); --dia-day: #e37400; --dia-night: #2f6feb; --dia-dae: #8a3ffc; }
+html[data-ui-pl="coral"]:not([data-theme="dark"]) { --bg-base: #fbf0ea; --card-strong: #ffffff; --surface: #ffffff; --surface-2: #f6e8e0; --cell-bg: #ffffff; --cell-out-bg: #fcf6f3; --card-inner: #f1e0d6; --card-soft-alt: #ffffff; --seg-pill: #ffffff; --tabbar-bg: #fbf0ea; --accent: #f2613f; --accent-soft: rgba(242, 97, 63, 0.12); --dia-day: #c98800; --dia-night: #2b6cb0; --dia-dae: #7b4fd6; }
+html[data-ui-pl="pink"]:not([data-theme="dark"]) { --bg-base: #fbeef3; --card-strong: #ffffff; --surface: #ffffff; --surface-2: #f6e5ed; --cell-bg: #ffffff; --cell-out-bg: #fcf5f8; --card-inner: #f1dde6; --card-soft-alt: #ffffff; --seg-pill: #ffffff; --tabbar-bg: #fbeef3; --accent: #e64980; --accent-soft: rgba(230, 73, 128, 0.12); --dia-day: #e8590c; --dia-night: #1c7ed6; --dia-dae: #7048e8; }
+html[data-ui-pl="cream"]:not([data-theme="dark"]) { --bg-base: #f4eee2; --card-strong: #fffcf6; --surface: #fffcf6; --surface-2: #eee6d6; --cell-bg: #fffcf6; --cell-out-bg: #f9f4ea; --card-inner: #e9e0cd; --card-soft-alt: #fffcf6; --seg-pill: #ffffff; --tabbar-bg: #f4eee2; --accent: #9c6b30; --accent-soft: rgba(156, 107, 48, 0.12); --dia-day: #d9480f; --dia-night: #1c64c4; --dia-dae: #7c3aed; }
+html[data-ui-pl="mono"]:not([data-theme="dark"]) { --bg-base: #edeef0; --card-strong: #ffffff; --surface: #ffffff; --surface-2: #e7e8eb; --cell-bg: #ffffff; --cell-out-bg: #f6f6f7; --card-inner: #e0e2e6; --card-soft-alt: #ffffff; --seg-pill: #ffffff; --tabbar-bg: #edeef0; --accent: #4e5968; --accent-soft: rgba(78, 89, 104, 0.12); --dia-day: #e37400; --dia-night: #1688d6; --dia-dae: #8a3ffc; }
+html[data-ui-pd="blue"][data-theme="dark"] { --bg-base: #17171c; --card-strong: #212128; --surface: #212128; --surface-2: #2c2c35; --cell-bg: #26262e; --cell-out-bg: #1c1c22; --card-inner: #2c2c35; --card-soft-alt: #1c1c22; --seg-pill: #4a4a55; --tabbar-bg: #17171c; --accent: #4b91f7; --accent-soft: rgba(75, 145, 247, 0.2); --dia-day: #ffc342; --dia-night: #5bc0ff; --dia-dae: #c69cff; }
+html[data-ui-pd="oled"][data-theme="dark"] { --bg-base: #000000; --card-strong: #131315; --surface: #131315; --surface-2: #1f1f23; --cell-bg: #17171a; --cell-out-bg: #0b0b0c; --card-inner: #1f1f23; --card-soft-alt: #0b0b0c; --seg-pill: #3a3a41; --tabbar-bg: #000000; --accent: #4b91f7; --accent-soft: rgba(75, 145, 247, 0.2); --dia-day: #ffc342; --dia-night: #5bc0ff; --dia-dae: #c69cff; }
+html[data-ui-pd="navy"][data-theme="dark"] { --bg-base: #0e1525; --card-strong: #172036; --surface: #172036; --surface-2: #222e4a; --cell-bg: #1b253d; --cell-out-bg: #121a2c; --card-inner: #222e4a; --card-soft-alt: #121a2c; --seg-pill: #3a4a6e; --tabbar-bg: #0e1525; --accent: #5ea2ff; --accent-soft: rgba(94, 162, 255, 0.2); --dia-day: #ffc342; --dia-night: #63d3ff; --dia-dae: #c69cff; }
+html[data-ui-pd="indigo"][data-theme="dark"] { --bg-base: #15142a; --card-strong: #1f1e3a; --surface: #1f1e3a; --surface-2: #2b2a4b; --cell-bg: #23223f; --cell-out-bg: #19182f; --card-inner: #2b2a4b; --card-soft-alt: #19182f; --seg-pill: #46457b; --tabbar-bg: #15142a; --accent: #8b8bff; --accent-soft: rgba(139, 139, 255, 0.2); --dia-day: #ffb454; --dia-night: #4cd3f5; --dia-dae: #ff8cc6; }
+html[data-ui-pd="green"][data-theme="dark"] { --bg-base: #0f1a17; --card-strong: #182723; --surface: #182723; --surface-2: #223631; --cell-bg: #1c2d28; --cell-out-bg: #13201c; --card-inner: #223631; --card-soft-alt: #13201c; --seg-pill: #3a5750; --tabbar-bg: #0f1a17; --accent: #2ed3a0; --accent-soft: rgba(46, 211, 160, 0.2); --dia-day: #ffc342; --dia-night: #6ea8ff; --dia-dae: #c69cff; }
+html[data-ui-pd="coral"][data-theme="dark"] { --bg-base: #1c1513; --card-strong: #29201d; --surface: #29201d; --surface-2: #372b27; --cell-bg: #2e2421; --cell-out-bg: #211916; --card-inner: #372b27; --card-soft-alt: #211916; --seg-pill: #57443d; --tabbar-bg: #1c1513; --accent: #ff8a6b; --accent-soft: rgba(255, 138, 107, 0.2); --dia-day: #ffd15c; --dia-night: #63b3ff; --dia-dae: #b794f4; }
+html[data-ui-pd="pink"][data-theme="dark"] { --bg-base: #1c1218; --card-strong: #2a1c24; --surface: #2a1c24; --surface-2: #38262f; --cell-bg: #2f2029; --cell-out-bg: #21151c; --card-inner: #38262f; --card-soft-alt: #21151c; --seg-pill: #5a3d4d; --tabbar-bg: #1c1218; --accent: #ff7aae; --accent-soft: rgba(255, 122, 174, 0.2); --dia-day: #ffb454; --dia-night: #74c0fc; --dia-dae: #b197fc; }
+html[data-ui-pd="mono"][data-theme="dark"] { --bg-base: #121212; --card-strong: #1e1e1e; --surface: #1e1e1e; --surface-2: #2b2b2b; --cell-bg: #232323; --cell-out-bg: #181818; --card-inner: #2b2b2b; --card-soft-alt: #181818; --seg-pill: #474747; --tabbar-bg: #121212; --accent: #c9d1db; --accent-soft: rgba(201, 209, 219, 0.2); --dia-day: #ffc342; --dia-night: #5bc0ff; --dia-dae: #c69cff; }
 
 /* 토요일 숫자는 테마 색과 상관없이 파랑 */
 html:not([data-theme="dark"]) { --sat: #2f6feb; }
@@ -399,15 +404,19 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 
 /* ===== 하단 탭바 — 앱 테마와 같은 색 ===== */
 html:not(#_) nav.ui-tabbar {
-  background-color: color-mix(in srgb, var(--tabbar-bg) 86%, transparent) !important;
-  -webkit-backdrop-filter: saturate(180%) blur(18px) !important; backdrop-filter: saturate(180%) blur(18px) !important;
-  border-top: 0.5px solid var(--tabbar-sep) !important; box-shadow: none !important;
+  background: var(--bg-base) !important; background-image: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  border-top: 0 !important; box-shadow: none !important; pointer-events: auto;
 }
+html:not(#_) .tabbar-shell::after { background-color: var(--bg-base) !important; }
+/* 탭 버튼: 칸 전체가 눌리게 (아이콘·글자만이 아니라) */
+html:not(#_) nav.ui-tabbar > div { align-items: stretch !important; }
+html:not(#_) nav.ui-tabbar > div > button { position: relative; flex: 1 1 0; min-width: 0; justify-content: center; touch-action: manipulation; }
+html:not(#_) nav.ui-tabbar > div > button::before { content: ""; position: absolute; left: 0; right: 0; top: -14px; bottom: -40px; }
 html:not(#_) nav.ui-tabbar button { color: var(--text-muted) !important; font-weight: 600; letter-spacing: -0.02em; }
 html:not(#_) nav.ui-tabbar button.text-blue-400 { color: var(--accent) !important; font-weight: 800; }
 html:not(#_) nav.ui-tabbar button svg { stroke-width: 1.9; }
-html:not([data-theme="dark"]) { --tabbar-bg: #ffffff; }
-html[data-theme="dark"] { --tabbar-bg: #1c1c22; }
+
 
 /* ===== 알람 화면 ===== */
 .ui-alarm { display: flex; flex-direction: column; gap: 10px; }
@@ -441,7 +450,10 @@ html[data-theme="dark"] { --tabbar-bg: #1c1c22; }
 .ui-alarm .ui-btn.ghost { border-color: var(--border-strong); }
 
 /* 테마 색 고르기 */
-.ui-swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ui-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ui-swatch .bgchip { width: 100%; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 3px; box-shadow: inset 0 0 0 1px rgba(127,127,127,.25); }
+.ui-swatch .bgchip i { width: 8px; height: 8px; border-radius: 4px; display: inline-block; }
+.ui-swatch .bgchip i:first-child { width: 14px; height: 14px; border-radius: 7px; margin-right: 2px; }
 .ui-swatch { border: 0; border-radius: 14px; padding: 10px 6px 8px; background: var(--surface-2); color: var(--text-main); display: flex; flex-direction: column; align-items: center; gap: 6px;
   font-size: calc(12px * var(--ui-fs, 1)); font-weight: 700; transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .ui-swatch:active { transform: scale(0.93); transition-duration: 0.08s; }
