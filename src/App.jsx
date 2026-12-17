@@ -555,12 +555,22 @@ function useDaySwipeHandlers() {
   };
   const onStart = (e) => {
     if (e.target.closest("[data-no-gesture]")) return;
+    if (e.touches.length > 1) {
+      stateRef.current.lock = "x"; // 두 손가락(확대)은 날짜 넘기기 아님
+      setX(0, false);
+      return;
+    }
     const t = e.touches[0];
     stateRef.current = { x: t.clientX, y: t.clientY, lock: null };
     lastRef.current = { x: t.clientX, t: performance.now() };
   };
   const onMove = (e) => {
     if (e.target.closest("[data-no-gesture]")) return;
+    if (e.touches.length > 1 || stateRef.current.lock === "x") {
+      if (stateRef.current.lock === "h") setX(0, true);
+      stateRef.current.lock = "x";
+      return;
+    }
     const t = e.touches[0];
     const dx = t.clientX - stateRef.current.x,
       dy = t.clientY - stateRef.current.y;
@@ -2588,6 +2598,19 @@ export default function App() {
     return () => ro.disconnect();
   }, []);
 
+  // 쉬는 날 표시: 비번이면 전날 야간 퇴근 시각까지
+  function offLabel(row, date, person) {
+    const k = dayKindOf(row, date);
+    if (k === "hol") return "휴무";
+    if (k === "etc") return String(row?.dia || "");
+    try {
+      const y = addDaysSafe(date, -1);
+      const yr = rowAtDateForNameWithOverride(person, y);
+      const yt = computeInOut(yr, y, holidaySet);
+      if (yt.isNight && yt.out && yt.out !== "-") return `비번 · 퇴근 ${yt.out}`;
+    } catch {}
+    return "비번";
+  }
   // 근무 종류: day / night / dae / off(비번) / hol(휴무) / etc(교육·휴가 등)
   function dayKindOf(row, date) {
     const d = row?.dia;
@@ -2713,7 +2736,7 @@ export default function App() {
                   {["일", "월", "화", "수", "목", "금", "토"][today.getDay()]}요일
                 </span>
               </h1>
-              <button className="ui-pill" onClick={() => setWhoSheet(true)}>
+              <button className="ui-pill" onClick={() => setWhoSheet("home")}>
                 {selectedDepot} · {tempName || myName || "이름 선택"}
                 <ChevronDown size={15} />
               </button>
@@ -2774,7 +2797,7 @@ export default function App() {
                           </div>
                         </div>
                       ) : (
-                        <span className="time ui-muted">쉬는 날</span>
+                        <span className="time ui-muted" style={{ fontSize: "calc(17px * var(--ui-fs, 1))" }}>{offLabel(a.r, d0, person)}</span>
                       )}
                     </div>
                     <div className="ui-sub" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontWeight: 500 }}>
@@ -3098,52 +3121,7 @@ export default function App() {
         {/* 행로 탭 — 행로표 / 출근 알람 / 중간 알람 */}
         {selectedTab === "route" && (
           <div className="ui-scroll" ref={routeWrapRef}>
-            <div className="ui-row" style={{ height: 40 }}>
-              <h1 className="ui-h1" style={{ flex: 1 }}>행로</h1>
-              {routeTargetPhone ? (
-                <a className="ui-iconbtn" aria-label={`${routeTarget}에게 전화`} href={`tel:${String(routeTargetPhone).replace(/[^0-9+]/g, "")}`}>
-                  <Phone size={16} />
-                </a>
-              ) : null}
-              <label className="ui-pill" style={{ position: "relative", padding: "0 8px 0 10px" }}>
-                {selectedDepot}
-                <ChevronDown size={14} />
-                <select aria-label="소속" value={selectedDepot} style={{ position: "absolute", inset: 0, opacity: 0 }} onChange={(e) => setSelectedDepot(e.target.value)}>
-                  {DEPOTS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="ui-pill" style={{ position: "relative", padding: "0 8px 0 10px", maxWidth: 120 }}>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{routeTarget || "이름"}</span>
-                <ChevronDown size={14} />
-                <select
-                  aria-label="대상 이름"
-                  value={routeTarget}
-                  style={{ position: "absolute", inset: 0, opacity: 0 }}
-                  onChange={(e) => setRouteTargetName(e.target.value === myName ? "" : e.target.value)}
-                >
-                  {[myName, ...nameList.filter((n) => n !== myName)].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div style={{ marginTop: 8 }}>
-              <DateBar
-                date={selectedDate}
-                today={today}
-                onPrev={goPrevDay}
-                onNext={goNextDay}
-                onPick={(d) => setSelectedDate(stripTime(d))}
-                onToday={() => setSelectedDate(today)}
-              />
-            </div>
-            <div className="ui-seg" role="tablist" style={{ marginTop: 8, "--i": routePage, "--n": 3 }}>
+            <div className="ui-seg" role="tablist" style={{ "--i": routePage, "--n": 3 }}>
               {["행로표", "출근 알람", "중간 알람"].map((t, i) => (
                 <button key={t} role="tab" aria-selected={routePage === i} onClick={() => setRoutePage(i)}>
                   {t}
@@ -3153,34 +3131,77 @@ export default function App() {
             {(() => {
               const k = dayKindOf(routeRow, selectedDate);
               const off = k === "off" || k === "hol" || k === "etc";
+              const isT = fmt(selectedDate) === fmt(today);
               return (
-                <div className="ui-sum">
-                  <div className="ui-row" style={{ gap: 8, minWidth: 0 }}>
-                    <b className={"k-" + k} style={{ fontSize: "calc(20px * var(--ui-fs, 1))" }}>
-                      {routeDiaLabel === "-" ? "-" : typeof routeRow?.dia === "number" ? `${routeRow.dia}D` : routeDiaLabel}
-                    </b>
-                    {!off && (
-                      <span className="ui-badge" style={{ background: "var(--card-inner)", color: "var(--text-sub)" }}>
-                        {routeT.isNight ? `야간 · ${routeT.combo}` : routeT.combo === "평" ? "평일" : routeT.combo === "토" ? "토요일" : "휴일"}
+                <div className="ui-rcard">
+                  <div className="ui-rtop">
+                    <div className="ui-rdate">
+                      <button className="ui-ghostbtn" aria-label="이전 날" onClick={goPrevDay}>
+                        <ChevronLeft size={19} />
+                      </button>
+                      <label className={"d" + (isT ? " is-today" : "")}>
+                        {krDate(selectedDate)}
+                        <input
+                          type="date"
+                          aria-label="날짜 고르기"
+                          value={fmt(selectedDate)}
+                          onChange={(e) => {
+                            const d = parseYMD(e.target.value);
+                            if (d) setSelectedDate(d);
+                          }}
+                        />
+                      </label>
+                      <button className="ui-ghostbtn" aria-label="다음 날" onClick={goNextDay}>
+                        <ChevronRight size={19} />
+                      </button>
+                    </div>
+                    <div className="ui-row" style={{ gap: 6 }}>
+                      {routeTargetPhone ? (
+                        <a className="ui-ghostbtn" aria-label={`${routeTarget}에게 전화`} href={`tel:${String(routeTargetPhone).replace(/[^0-9+]/g, "")}`}>
+                          <Phone size={16} />
+                        </a>
+                      ) : null}
+                      <button className="ui-pill" style={{ height: 32, padding: "0 8px 0 11px" }} onClick={() => setWhoSheet("route")}>
+                        <span style={{ maxWidth: 86, overflow: "hidden", textOverflow: "ellipsis" }}>{routeTarget || "이름"}</span>
+                        <ChevronDown size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="ui-rinfo">
+                    <div className="ui-row" style={{ gap: 8, minWidth: 0 }}>
+                      <b className={"k-" + k} style={{ fontSize: "calc(24px * var(--ui-fs, 1))", letterSpacing: "-0.5px" }}>
+                        {routeDiaLabel === "-" ? "-" : typeof routeRow?.dia === "number" ? `${routeRow.dia}D` : routeDiaLabel}
+                      </b>
+                      {!off && (
+                        <span className="ui-badge" style={{ background: "var(--card-inner)", color: "var(--text-sub)" }}>
+                          {routeT.isNight ? "야간" : routeT.combo === "평" ? "평일" : routeT.combo === "토" ? "토요일" : "휴일"}
+                        </span>
+                      )}
+                    </div>
+                    {off ? (
+                      <span className="ui-muted" style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
+                        {offLabel(routeRow, selectedDate, routeTarget)}
                       </span>
+                    ) : (
+                      <div className="ui-tt sm">
+                        <div>
+                          <small>출근</small>
+                          <b>{routeIn}</b>
+                        </div>
+                        <div>
+                          <small>퇴근</small>
+                          <b>
+                            {routeOut}
+                            {routeT.isNight && <i>다음날</i>}
+                          </b>
+                        </div>
+                      </div>
                     )}
                   </div>
-                  {off ? (
-                    <span className="ui-muted" style={{ fontWeight: 700 }}>쉬는 날</span>
-                  ) : (
-                    <div className="ui-tt sm">
-                      <div>
-                        <small>출근</small>
-                        <b>{routeIn}</b>
-                      </div>
-                      <div>
-                        <small>퇴근</small>
-                        <b>
-                          {routeOut}
-                          {routeT.isNight && <i>다음날</i>}
-                        </b>
-                      </div>
-                    </div>
+                  {!isT && (
+                    <button className="ui-totoday" onClick={() => setSelectedDate(today)}>
+                      오늘로 돌아가기
+                    </button>
                   )}
                 </div>
               );
@@ -3209,7 +3230,7 @@ export default function App() {
                 </div>
               )}
               {routePage === 1 && (
-                <div className="rounded-xl bg-gray-900/60 p-3">
+                <div>
                   <WakeIcsPanel
                     dateObj={selectedDate}
                     selectedDate={selectedDate}
@@ -3221,7 +3242,7 @@ export default function App() {
                 </div>
               )}
               {routePage === 2 && (
-                <div className="rounded-xl bg-gray-900/60 p-3">
+                <div>
                   <WakeMidPanel
                     selectedDate={selectedDate}
                     selectedDepot={selectedDepot}
@@ -3388,10 +3409,10 @@ export default function App() {
       </div>
 
       <BottomSheet
-        open={whoSheet}
+        open={!!whoSheet}
         onClose={() => setWhoSheet(false)}
         label="소속·대상 선택"
-        head={<div style={{ fontSize: "calc(19px * var(--ui-fs, 1))", fontWeight: 800 }}>누구 근무표를 볼까요?</div>}
+        head={<div style={{ fontSize: "calc(19px * var(--ui-fs, 1))", fontWeight: 800 }}>{whoSheet === "route" ? "누구 행로표를 볼까요?" : "누구 근무표를 볼까요?"}</div>}
       >
         <div className="ui-lbl">소속</div>
         <div className="ui-codes" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
@@ -3401,8 +3422,10 @@ export default function App() {
               className={"ui-code quick" + (d === selectedDepot ? " sel" : "")}
               onClick={() => {
                 setSelectedDepot(d);
-                setHomeDepot(d);
-                setTempName("");
+                if (whoSheet !== "route") {
+                  setHomeDepot(d);
+                  setTempName("");
+                }
               }}
             >
               <span className="c">{d}</span>
@@ -3415,12 +3438,13 @@ export default function App() {
             <button
               key={n}
               style={
-                (tempName || myName) === n
+                (whoSheet === "route" ? routeTarget : tempName || myName) === n
                   ? { borderColor: "var(--accent)", color: "var(--accent)", fontWeight: 800 }
                   : undefined
               }
               onClick={() => {
-                setTempName(n === myName ? "" : n);
+                if (whoSheet === "route") setRouteTargetName(n === myName ? "" : n);
+                else setTempName(n === myName ? "" : n);
                 setWhoSheet(false);
               }}
             >

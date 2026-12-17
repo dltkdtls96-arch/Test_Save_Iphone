@@ -8,7 +8,7 @@ import {
   Globe,
 } from "lucide-react";
 import PasswordSettings from "./lock/PasswordSettings";
-import { FONT_SCALES, FONTS, useUiPrefs, setUiPrefs } from "./uiPrefs";
+import { FONT_SCALES, FONTS, PALETTES, useUiPrefs, setUiPrefs } from "./uiPrefs";
 import {
   saveCommonDataToDB,
   fetchKoreanHolidaysDetailed,
@@ -1015,7 +1015,7 @@ export default function SettingsView(props) {
             </div>
 
             {/* 글자 크기·글꼴 */}
-            <TextPrefsCard />
+            <TextPrefsCard theme={theme} />
 
             {/* 행로표 이미지 배율 */}
             <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
@@ -1430,13 +1430,32 @@ function HolidaySourceInfo() {
 
 
 // 설정 › 화면: 글자 크기 · 글꼴 (바로 적용, 이 폰에만 저장)
-function TextPrefsCard() {
+function TextPrefsCard({ theme }) {
   const p = useUiPrefs();
+  const dark = theme === "dark";
   const btn = (on) =>
     "flex-1 min-w-0 px-1 py-2 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap " +
     (on ? "bg-indigo-500/10 border-indigo-500 text-indigo-400" : "bg-gray-800 border-gray-700 text-gray-300");
   return (
     <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
+      <div className="font-semibold mb-2">테마 색</div>
+      <div className="ui-swatches">
+        {PALETTES.map((o) => {
+          const c = dark ? o.dark : o.light;
+          return (
+            <button key={o.v} type="button" className="ui-swatch" aria-pressed={(p.palette || "blue") === o.v} onClick={() => setUiPrefs({ palette: o.v })}>
+              <span className="dots">
+                <i style={{ background: c[0] }} />
+                <i style={{ background: c[1] }} />
+                <i style={{ background: c[2] }} />
+                <i style={{ background: c[3] }} />
+              </span>
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-1 mb-3 text-[11px] text-gray-400">큰 점 = 버튼·강조 색 · 작은 점 = 주간 · 야간 · 대기 교번 색</div>
       <div className="font-semibold mb-2">글자 크기</div>
       <div className="flex gap-1.5">
         {FONT_SCALES.map((o) => (
@@ -1461,7 +1480,9 @@ function TextPrefsCard() {
       </div>
       <div className="mt-3 p-2.5 rounded-xl bg-gray-800 text-gray-300" style={{ lineHeight: 1.5 }}>
         <span style={{ fontSize: "calc(15px * var(--ui-fs, 1))", fontWeight: 800, color: "var(--dia-day)" }}>10D</span>{" "}
-        <span style={{ fontSize: "calc(14px * var(--ui-fs, 1))", fontWeight: 700 }}>07:28 → 17:31</span>
+        <span style={{ fontSize: "calc(15px * var(--ui-fs, 1))", fontWeight: 800, color: "var(--dia-night)" }}>34D</span>{" "}
+        <span style={{ fontSize: "calc(15px * var(--ui-fs, 1))", fontWeight: 800, color: "var(--dia-dae)" }}>대3</span>{" "}
+        <span style={{ fontSize: "calc(14px * var(--ui-fs, 1))", fontWeight: 700 }}>출근 07:28 · 퇴근 17:31</span>
         <div style={{ fontSize: "calc(12px * var(--ui-fs, 1))" }}>미리보기 · 이 폰에만 저장돼요</div>
       </div>
       <div className="mt-2 text-[11px] text-gray-400">프리텐다드·나눔고딕은 처음 한 번 인터넷으로 받아요.</div>

@@ -23,7 +23,15 @@ export const FONTS = [
     href: "https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap",
   },
 ];
-const DEF = { fs: 1, font: "system" };
+export const PALETTES = [
+  { v: "blue", label: "토스 블루", light: ["#3182f6", "#e37400", "#1688d6", "#8a3ffc"], dark: ["#4b91f7", "#ffc342", "#5bc0ff", "#c69cff"] },
+  { v: "indigo", label: "인디고", light: ["#5b5bf0", "#e8590c", "#0b8fb8", "#c2255c"], dark: ["#8b8bff", "#ffb454", "#4cd3f5", "#ff8cc6"] },
+  { v: "green", label: "민트 그린", light: ["#00a878", "#e37400", "#2f6feb", "#8a3ffc"], dark: ["#2ed3a0", "#ffc342", "#6ea8ff", "#c69cff"] },
+  { v: "coral", label: "코랄", light: ["#f2613f", "#c98800", "#2b6cb0", "#7b4fd6"], dark: ["#ff8a6b", "#ffd15c", "#63b3ff", "#b794f4"] },
+  { v: "pink", label: "로즈 핑크", light: ["#e64980", "#e8590c", "#1c7ed6", "#7048e8"], dark: ["#ff7aae", "#ffb454", "#74c0fc", "#b197fc"] },
+  { v: "mono", label: "그래파이트", light: ["#4e5968", "#e37400", "#1688d6", "#8a3ffc"], dark: ["#c9d1db", "#ffc342", "#5bc0ff", "#c69cff"] },
+];
+const DEF = { fs: 1, font: "system", palette: "blue" };
 
 export function getUiPrefs() {
   try {
@@ -47,6 +55,7 @@ export function applyUiPrefs(p = getUiPrefs()) {
     document.head.appendChild(l);
   }
   root.style.setProperty("--ui-font", f.family || "");
+  root.dataset.uiPalette = p.palette || "blue";
   if (f.family) root.dataset.uiFont = f.v;
   else delete root.dataset.uiFont;
 }
