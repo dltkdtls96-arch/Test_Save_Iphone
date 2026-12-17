@@ -1,7 +1,7 @@
 // 지금 위치 (GPS 없이 교번 + 시각표 + 셔틀로 추정)
 // 구성: 고정 머리(시각·탭·검색) → 나 카드(지금·다음·승계 상대) → 탭별 지도
 import React from "react";
-import { Star, Search, X, Bus, TrainFront, Users, Utensils, ArrowLeftRight, ArrowUpDown, SlidersHorizontal, Heart, Feather } from "lucide-react";
+import { Star, Search, X, Bus, TrainFront, Users, Utensils, ArrowLeftRight, ArrowUpDown, SlidersHorizontal, Heart, Feather, Pencil, Building2 } from "lucide-react";
 import BottomSheet from "./ui/BottomSheet";
 import { LineMap } from "./CrewMap";
 import {
@@ -40,6 +40,32 @@ const RULE_DEF = [
   ["offDirect", "이보다 빠듯하면 바로 셔틀 (사이는 반반)", 0, 10],
 ];
 const RULE_DEFAULT = { ...RULES };
+
+// 운용실 · 지도실 명단 (설정에서 바꿀 수 있음)
+const STAFF_KEY = "crewStaff_v1";
+const STAFF_DEFAULT = {
+  안심: {
+    guide: ["이정식", "박종태", "임정재", "임민우", "박문우"],
+    갑: ["손홍석", "구민혁", "이상훈"],
+    을: ["전경구", "김관동", "김병국"],
+    병: ["남태문", "박정식", "김현우"],
+  },
+  월배: { guide: [], 갑: [], 을: [], 병: [] },
+  opsDayStart: 540, // 운용 주간 시작 09:00
+  opsDayEnd: 1080, // 운용 주간 끝 18:00
+};
+const loadStaff = () => {
+  try {
+    const s = JSON.parse(localStorage.getItem(STAFF_KEY) || "null");
+    if (s && typeof s === "object") return { ...STAFF_DEFAULT, ...s, 안심: { ...STAFF_DEFAULT.안심, ...(s.안심 || {}) }, 월배: { ...STAFF_DEFAULT.월배, ...(s.월배 || {}) } };
+  } catch {}
+  return STAFF_DEFAULT;
+};
+const splitNames = (s) =>
+  String(s || "")
+    .split(/[\s,·/]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
 try {
   const saved = JSON.parse(localStorage.getItem(RULE_KEY) || "null");
   if (saved && typeof saved === "object") setRules(saved);
@@ -123,6 +149,16 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
   }, [track]);
   const [open, setOpen] = React.useState(null);
   const [q, setQ] = React.useState("");
+  const [staff, setStaffState] = React.useState(loadStaff);
+  const [staffOpen, setStaffOpen] = React.useState(false);
+  const setStaff = (fn) =>
+    setStaffState((prev) => {
+      const n = typeof fn === "function" ? fn(prev) : fn;
+      try {
+        localStorage.setItem(STAFF_KEY, JSON.stringify(n));
+      } catch {}
+      return n;
+    });
   // 사람 표시: close = 가까운 동료, space = 적당한 거리 (이 폰에만 저장)
   const [tags, setTags] = React.useState(() => {
     try {
@@ -304,7 +340,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             </div>
             {inc.map(({ p, L }) => (
               <button key={p.id} type="button" className="cl-inc" onClick={() => setOpen(p.id)}>
-                <span className="eta">{Math.max(0, Math.round(L.arr - t))}분</span>
+                <span className="eta"><b>{Math.max(0, Math.round(L.arr - t))}분</b><small>후 도착</small></span>
                 <span className="no">{L.no}</span>
                 <span className="mid">{trainSpot(L, t)}</span>
                 <Chip p={p} />
@@ -342,13 +378,60 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
             <Room title={site === "안심" ? "식사" : "식사 (대곡·월배)"} list={g("MEAL")} tone="meal" />
             <Room title="기지 주박" list={g("B_SLEEP")} tone="dim" />
           </div>
-          <div className="cm-ops">
-            <span>
-              운용실 · 주간 <b>{ops.day}반</b> 야간 <b>{ops.night}반</b>
-            </span>
-            {site === "안심" && <span>지도실 · {guideOpen(today, holidaySet, t) ? "근무 중" : "근무 아님"} (평일 08:20~18:00)</span>}
-            <small>명단을 넣으면 이름이 나와요</small>
-          </div>
+          {(() => {
+            // 지금 운용실에 있는 반: 주간 시작 전이면 어제 야간반
+            const ds = staff.opsDayStart ?? 540,
+              de = staff.opsDayEnd ?? 1080;
+            const y = new Date(today);
+            y.setDate(y.getDate() - 1);
+            const cur = t < ds ? { team: opsTeams(y).night, shift: "야간" } : t < de ? { team: ops.day, shift: "주간" } : { team: ops.night, shift: "야간" };
+            const opsNames = staff[site]?.[cur.team] || [];
+            const gOpen = site === "안심" && guideOpen(today, holidaySet, t);
+            const gNames = staff[site]?.guide || [];
+            return (
+              <div className="cm-grid2">
+                <div className="cm-room staff">
+                  <div className="cm-room-h">
+                    <span>
+                      <Building2 size={12} /> 운용실 · {cur.shift} {cur.team}반
+                    </span>
+                    <small>{opsNames.length || ""}</small>
+                  </div>
+                  <div className="cm-room-b">
+                    {opsNames.length ? opsNames.map((n) => <span key={n} className="cm-staff">{n}</span>) : <span className="cm-staff none">명단 없음</span>}
+                  </div>
+                  <div className="cm-staff-sub">
+                    오늘 주간 {ops.day}반 · 야간 {ops.night}반
+                  </div>
+                </div>
+                <div className={"cm-room staff" + (gOpen ? "" : " off")}>
+                  <div className="cm-room-h">
+                    <span>
+                      <Building2 size={12} /> 지도실
+                    </span>
+                    <small>{gOpen ? gNames.length || "" : ""}</small>
+                  </div>
+                  <div className="cm-room-b">
+                    {site !== "안심" && !gNames.length ? (
+                      <span className="cm-staff none">명단 없음</span>
+                    ) : gOpen ? (
+                      gNames.map((n) => (
+                        <span key={n} className="cm-staff">
+                          {n}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="cm-staff none">근무 시간 아님</span>
+                    )}
+                  </div>
+                  <div className="cm-staff-sub">평일 08:20 ~ 18:00</div>
+                </div>
+              </div>
+            );
+          })()}
+          <button type="button" className="cl-staffedit" onClick={() => setStaffOpen(true)}>
+            <Pencil size={13} /> 운용실 · 지도실 명단 바꾸기
+          </button>
         </div>
       </>
     );
@@ -592,7 +675,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         {ep.list.length === 0 && <div className="cl-empty">같이 있는 사람이 없어요</div>}
         {shown.map(({ p, v }) => (
           <button key={p.id} type="button" className="cl-inc" onClick={() => setOpen(p.id)}>
-            <span className="eta">{Math.round(v.m)}분</span>
+            <span className="eta"><b>{Math.round(v.m)}분</b><small>같이</small></span>
             <span className="mid">
               {[...v.parts.entries()]
                 .sort((a, b) => b[1] - a[1])
@@ -787,7 +870,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
           )}
           {trainHits.map((x, i) => (
             <button key={i} type="button" className={"cl-inc" + (t >= x.leg.dep && t < x.leg.arr ? " hit" : x.leg.arr <= t ? " past" : "")} onClick={() => setOpen(x.p.id)}>
-              <span className="eta">{t >= x.leg.dep && t < x.leg.arr ? "지금" : hm(x.leg.dep)}</span>
+              <span className="eta"><b>{t >= x.leg.dep && t < x.leg.arr ? "지금" : hm(x.leg.dep)}</b><small>{t >= x.leg.dep && t < x.leg.arr ? "운전 중" : x.leg.arr <= t ? "지난 구간" : "출발"}</small></span>
               <span className="mid">
                 {x.leg.from} → {x.leg.to} {hm(x.leg.arr)}
                 {t >= x.leg.dep && t < x.leg.arr ? ` · 지금 ${trainSpot(x.leg, t)}` : ""}
@@ -825,7 +908,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
               </div>
               {neighbors.ahead ? (
                 <button type="button" className="cl-inc" onClick={() => setOpen(neighbors.ahead.p.id)}>
-                  <span className="eta">앞 {Math.round(-neighbors.ahead.gap)}분</span>
+                  <span className="eta"><b>앞차</b><small>{Math.round(-neighbors.ahead.gap)}분 먼저</small></span>
                   <span className="mid">
                     {neighbors.ahead.leg.no}
                     {t >= neighbors.ahead.leg.dep && t < neighbors.ahead.leg.arr ? ` · ${trainSpot(neighbors.ahead.leg, t)}` : ""}
@@ -837,7 +920,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
               )}
               {neighbors.behind ? (
                 <button type="button" className="cl-inc" onClick={() => setOpen(neighbors.behind.p.id)}>
-                  <span className="eta">뒤 {Math.round(neighbors.behind.gap)}분</span>
+                  <span className="eta"><b>뒤차</b><small>{Math.round(neighbors.behind.gap)}분 뒤</small></span>
                   <span className="mid">
                     {neighbors.behind.leg.no}
                     {t >= neighbors.behind.leg.dep && t < neighbors.behind.leg.arr ? ` · ${trainSpot(neighbors.behind.leg, t)}` : ""}
@@ -901,7 +984,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                 {together.hands.length === 0 && <div className="cl-empty">기지 출고·입고만 있어요</div>}
                 {together.hands.map((h, i) => (
                   <button key={i} type="button" className={"cl-inc" + (h.t < t ? " past" : "")} onClick={() => setOpen(h.p.id)}>
-                    <span className="eta">{hm(h.t)}</span>
+                    <span className="eta"><b>{hm(h.t)}</b><small>{h.dir === "in" ? "받는 시각" : "넘기는 시각"}</small></span>
                     <span className="mid">
                       {h.where} {h.no} {h.dir === "in" ? "받음 ←" : "넘김 →"}
                     </span>
@@ -916,8 +999,8 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                 {together.meal.length === 0 && <div className="cl-empty">오늘 식사 시간이 겹치는 사람이 없어요</div>}
                 {together.meal.map(({ p, v }) => (
                   <button key={p.id} type="button" className="cl-inc" onClick={() => setOpen(p.id)}>
-                    <span className="eta">{hm(v.at)}</span>
-                    <span className="mid">겹침 {Math.round(v.m)}분 · {whereText(p)}</span>
+                    <span className="eta"><b>{hm(v.at)}</b><small>{Math.round(v.m)}분 같이</small></span>
+                    <span className="mid">{whereText(p)}</span>
                     <Chip p={p} />
                   </button>
                 ))}
@@ -929,8 +1012,8 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                 {together.bus.length === 0 && <div className="cl-empty">같은 셔틀 타는 사람이 없어요</div>}
                 {together.bus.map(({ p, v }) => (
                   <button key={p.id} type="button" className="cl-inc" onClick={() => setOpen(p.id)}>
-                    <span className="eta">{hm(v.at)}</span>
-                    <span className="mid">{v.text}</span>
+                    <span className="eta"><b>{hm(v.at)}</b><small>출발</small></span>
+                    <span className="mid">{v.text.includes("기지") ? "역 → 기지" : "기지 → 역"}</span>
                     <Chip p={p} />
                   </button>
                 ))}
@@ -945,7 +1028,7 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                 {together.same.length === 0 && <div className="cl-empty">없어요</div>}
                 {together.same.map(({ p, v }) => (
                   <button key={p.id} type="button" className="cl-inc" onClick={() => setOpen(p.id)}>
-                    <span className="eta">{Math.round(v)}분</span>
+                    <span className="eta"><b>{Math.round(v)}분</b><small>하루 같이</small></span>
                     <span className="mid">{whereText(p)}</span>
                     <Chip p={p} />
                   </button>
@@ -1003,6 +1086,79 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         <br />
         근무 중 {onDuty}명 · GPS 없이 교번·시각표·셔틀로 추정한 위치예요. 진한 칩 = 확실(운전·승계) · 옅은 칩 = 추정(식사·대기) · 점선 = 이동 경계라 애매
       </div>
+
+      <BottomSheet
+        open={staffOpen}
+        onClose={() => setStaffOpen(false)}
+        tall
+        label="운용실 지도실 명단"
+        head={
+          <div className="ui-between">
+            <div style={{ fontSize: "calc(20px * var(--ui-fs, 1))", fontWeight: 800 }}>운용실 · 지도실 명단</div>
+            <button type="button" className="ui-pill" onClick={() => setStaff(STAFF_DEFAULT)}>
+              처음 명단으로
+            </button>
+          </div>
+        }
+      >
+        <div className="cl-staffform" key={staffOpen ? JSON.stringify(staff) : "x"}>
+          {["안심", "월배"].map((sname) => (
+            <div key={sname} className="cl-staffgrp">
+              <div className="cl-lgrp-h">{sname}</div>
+              {[
+                ["guide", "지도실"],
+                ["갑", "운용 갑반"],
+                ["을", "운용 을반"],
+                ["병", "운용 병반"],
+              ].map(([k, lb]) => (
+                <label key={k} className="cl-staffrow">
+                  <span>{lb}</span>
+                  <input
+                    className="ui-input"
+                    defaultValue={(staff[sname]?.[k] || []).join(", ")}
+                    placeholder="이름을 쉼표나 띄어쓰기로"
+                    onBlur={(e) => {
+                      const v = splitNames(e.target.value);
+                      setStaff((prev) => ({ ...prev, [sname]: { ...(prev[sname] || {}), [k]: v } }));
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          ))}
+          <div className="cl-staffgrp">
+            <div className="cl-lgrp-h">운용 주간 근무 시간</div>
+            <div className="cl-staffrow two">
+              <label>
+                <span>시작</span>
+                <input
+                  className="ui-input"
+                  type="time"
+                  defaultValue={hm(staff.opsDayStart ?? 540)}
+                  onChange={(e) => {
+                    const [h, m] = e.target.value.split(":").map(Number);
+                    if (!isNaN(h)) setStaff((prev) => ({ ...prev, opsDayStart: h * 60 + (m || 0) }));
+                  }}
+                />
+              </label>
+              <label>
+                <span>끝</span>
+                <input
+                  className="ui-input"
+                  type="time"
+                  defaultValue={hm(staff.opsDayEnd ?? 1080)}
+                  onChange={(e) => {
+                    const [h, m] = e.target.value.split(":").map(Number);
+                    if (!isNaN(h)) setStaff((prev) => ({ ...prev, opsDayEnd: h * 60 + (m || 0) }));
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+          <div className="cl-note">갑·을·병반은 21일 주기로 주간 1주씩 돌고, 야간은 나머지 두 반이 하루씩 번갈아요. 이 폰에만 저장돼요.</div>
+          <div style={{ height: 16 }} />
+        </div>
+      </BottomSheet>
 
       <BottomSheet
         open={rulesOpen}
