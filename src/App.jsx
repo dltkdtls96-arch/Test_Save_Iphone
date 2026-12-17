@@ -135,12 +135,12 @@ const defaultAnchorByDepot = {
 };
 
 const defaultBusMap = {
-  안심: "/bus/timetable.png",
-  월배: "/bus/wolbus.png",
-  경산: "/bus/line2.png",
-  문양: "/bus/line2.png",
-  교대: "/bus/line2.png",
-  "교대(외)": "/bus/line2.png",
+  안심: `${import.meta.env.BASE_URL}bus/timetable.png`,
+  월배: `${import.meta.env.BASE_URL}bus/wolbus.png`,
+  경산: `${import.meta.env.BASE_URL}bus/line2.png`,
+  문양: `${import.meta.env.BASE_URL}bus/line2.png`,
+  교대: `${import.meta.env.BASE_URL}bus/line2.png`,
+  "교대(외)": `${import.meta.env.BASE_URL}bus/line2.png`,
 };
 
 const toDiaNum = (dia) => {
@@ -620,10 +620,14 @@ function useDaySwipeHandlers() {
  * App
  * ===========================================*/
 export default function App() {
-  const [theme, setTheme] = useState(() => {
+  // 휴가장부 안에 들어가는 교번(/gyobeon/)은 라이트 고정 (VITE_FORCE_LIGHT=1)
+  const FORCE_LIGHT = import.meta.env.VITE_FORCE_LIGHT === "1";
+  const [theme, setThemeRaw] = useState(() => {
+    if (FORCE_LIGHT) return "light";
     const saved = localStorage.getItem("theme");
     return saved === "dark" || saved === "light" ? saved : "dark";
   });
+  const setTheme = FORCE_LIGHT ? () => {} : setThemeRaw;
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("theme", theme);

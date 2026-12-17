@@ -635,6 +635,7 @@ export default function SettingsView(props) {
 
           <div className="ui-glabel">화면</div>
           <div className="ui-group">
+            {import.meta.env.VITE_FORCE_LIGHT !== "1" && (
             <div className="ui-srowbtn">
               <span className="ic" style={{ background: "#4e5968" }}>
                 {theme === "dark" ? <Moon size={16} /> : <Sun size={16} />}
@@ -649,6 +650,7 @@ export default function SettingsView(props) {
                 </button>
               </div>
             </div>
+            )}
             <Row color="#4e5968" icon={<Palette size={16} />} label="테마 색 · 글자 크기 · 글꼴" onClick={() => go("look")} />
             <Row color="#4e5968" icon={<ImageIcon size={16} />} label="행로표 배율" value={`${Math.round((routeScaleByDepot?.[selectedDepot] ?? 1) * 100)}%`} onClick={() => go("scale")} />
           </div>
@@ -1447,7 +1449,9 @@ function TextPrefsCard({ theme }) {
       {[
         { key: "pl", title: "밝은 배경 색 (라이트 모드)", list: THEMES_LIGHT, mode: "light" },
         { key: "pd", title: "어두운 배경 색 (다크 모드)", list: THEMES_DARK, mode: "dark" },
-      ].map((g) => (
+      ]
+        .filter((g) => g.mode === "light" || import.meta.env.VITE_FORCE_LIGHT !== "1")
+        .map((g) => (
         <div key={g.key} className="mb-3">
           <div className="font-semibold mb-2 flex items-center gap-2">
             {g.title}
