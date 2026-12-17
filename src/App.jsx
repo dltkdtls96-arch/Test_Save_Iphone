@@ -28,7 +28,29 @@ import {
   HOLIDAY_ADDED_BY_VERSION,
   mergeHolidayText,
 } from "./holidays";
-import PersonEditModal from "./components/PersonEditModal";
+import PersonEditSheet from "./components/PersonEditSheet";
+import DutySheet from "./components/DutySheet";
+import RosterBoard from "./components/RosterBoard";
+import BottomSheet from "./components/ui/BottomSheet";
+import DateBar, { krDate } from "./components/ui/DateBar";
+import { toast, toastError } from "./components/ui/toast";
+import { useUiPrefs } from "./uiPrefs";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Map as MapIcon,
+  Search,
+  Pencil,
+  Check,
+  Phone,
+} from "lucide-react";
+
+// 저장 실패는 조용히 넘기지 않고 알려줌
+function onSaveFail(e) {
+  console.warn("[SAVE FAIL]", e);
+  toastError("저장에 실패했어요 · 앱을 다시 열면 방금 바꾼 내용이 사라질 수 있어요");
+}
 import { RouteImageView, tsvDiaToRouteCode } from "./components/routeImage";
 
 const SettingsView = React.lazy(() => import("./SettingsView"));
@@ -514,23 +536,27 @@ function clamp(n, min, max) {
 }
 
 function useDaySwipeHandlers() {
+  // 손가락을 따라 움직이는 동안은 화면 요소만 직접 옮기고(React 다시 그리기 없음),
+  // 손을 뗐을 때만 날짜를 바꿈 → 저사양 폰에서도 끊김 없이 부드럽게
   const ref = React.useRef(null);
-  const [dragX, setDragX] = React.useState(0);
-  const [snapping, setSnapping] = React.useState(false);
   const stateRef = React.useRef({ x: 0, y: 0, lock: null });
   const lastRef = React.useRef({ x: 0, t: 0 });
   const TH = 40,
     VEL = 0.35,
     ACT = 14,
     DIR = 1.25,
-    SNAP = 280;
+    SNAP = 240;
+  const setX = (x, anim) => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.transition = anim ? `transform ${SNAP}ms ease-out` : "none";
+    el.style.transform = x ? `translateX(${x}px)` : "";
+  };
   const onStart = (e) => {
     if (e.target.closest("[data-no-gesture]")) return;
     const t = e.touches[0];
     stateRef.current = { x: t.clientX, y: t.clientY, lock: null };
     lastRef.current = { x: t.clientX, t: performance.now() };
-    setSnapping(false);
-    setDragX(0);
   };
   const onMove = (e) => {
     if (e.target.closest("[data-no-gesture]")) return;
@@ -546,13 +572,13 @@ function useDaySwipeHandlers() {
     if (stateRef.current.lock === "h") {
       if (e.cancelable) e.preventDefault();
       e.stopPropagation?.();
-      setDragX(dx);
+      setX(dx, false);
       lastRef.current = { x: t.clientX, t: performance.now() };
     }
   };
   const onEnd = (onPrev, onNext) => (e) => {
     if (stateRef.current.lock !== "h") {
-      setDragX(0);
+      stateRef.current = { x: 0, y: 0, lock: null };
       return;
     }
     const t = e.changedTouches[0];
@@ -561,34 +587,17 @@ function useDaySwipeHandlers() {
     const vx = (t.clientX - lastRef.current.x) / dt;
     const dx = t.clientX - stateRef.current.x;
     const width = ref.current?.offsetWidth || window.innerWidth;
-    const goNext = dx < 0 && (Math.abs(dx) > TH || Math.abs(vx) > VEL);
-    const goPrev = dx > 0 && (Math.abs(dx) > TH || Math.abs(vx) > VEL);
-    setSnapping(true);
-    if (goNext) {
-      setDragX(-width);
-      setTimeout(() => {
-        onNext?.();
-        setSnapping(false);
-        setDragX(0);
-      }, SNAP);
-    } else if (goPrev) {
-      setDragX(width);
-      setTimeout(() => {
-        onPrev?.();
-        setSnapping(false);
-        setDragX(0);
-      }, SNAP);
-    } else {
-      setDragX(0);
-      setTimeout(() => setSnapping(false), SNAP);
-    }
+    const go = Math.abs(dx) > TH || Math.abs(vx) > VEL;
     stateRef.current = { x: 0, y: 0, lock: null };
+    if (go && dx !== 0) {
+      setX(dx < 0 ? -width : width, true);
+      setTimeout(() => {
+        (dx < 0 ? onNext : onPrev)?.();
+        setX(0, false);
+      }, SNAP);
+    } else setX(0, true);
   };
-  const style = {
-    transform: `translateX(${dragX}px)`,
-    transition: snapping ? `transform ${SNAP}ms ease-out` : "none",
-    willChange: "transform",
-  };
+  const style = { willChange: "transform" };
   return { ref, onStart, onMove, onEnd, style };
 }
 
@@ -606,7 +615,23 @@ export default function App() {
   }, [theme]);
 
   const [selectedTab, setSelectedTab] = useState("home");
-  const [orderMode, setOrderMode] = useState("person");
+  // 전체 탭 정렬 — 기본 DIA(주·야·비번·휴 묶음), 고른 값은 기억
+  const [orderMode, setOrderModeRaw] = useState(() => {
+    try {
+      const v = localStorage.getItem("rosterOrder_v2");
+      return v === "person" || v === "name" || v === "dia" ? v : "dia";
+    } catch {
+      return "dia";
+    }
+  });
+  const setOrderMode = (v) =>
+    setOrderModeRaw((prev) => {
+      const next = typeof v === "function" ? v(prev) : v;
+      try {
+        localStorage.setItem("rosterOrder_v2", next);
+      } catch {}
+      return next;
+    });
   // "오늘" — 앱을 켜둔 채 자정을 넘기거나, 다음날 백그라운드에서 돌아와도
   // 갱신되도록 상태로 관리 (이전엔 렌더될 때만 바뀌어서 하루가 밀려 보였음)
   const [todayKey, setTodayKey] = useState(() => fmt(stripTime(new Date())));
@@ -757,7 +782,9 @@ export default function App() {
         setCommonMap(nextMap);
         try {
           await saveCommonDataToDB(nextMap);
-        } catch {}
+        } catch (e) {
+          onSaveFail(e);
+        }
       }
       return;
     }
@@ -816,7 +843,9 @@ export default function App() {
     setCommonMap(nextMap);
     try {
       await saveCommonDataToDB(nextMap);
-    } catch {}
+    } catch (e) {
+      onSaveFail(e);
+    }
 
     // TSV 동기화
     setTablesByDepot((prev) => {
@@ -895,7 +924,7 @@ export default function App() {
   //  자리 p = c - seatShift - dd 로 옮겨야 한다.
   //  예전엔 dd 를 무시해서, 오늘이 아닌 날짜를 보고 바꾸면 그 날짜엔
   //  엉뚱한 교번이 들어갔음.
-  async function applyPermanentCode(targetName, newCode, dateObj) {
+  async function applyPermanentCode(targetName, newCode, dateObj, skipConfirm = false) {
     const key = DEPOT_TO_ZIP_KEY[selectedDepot] || selectedDepot;
     const common = commonMap?.[key];
     if (!common?.names?.length || !common?.gyobun?.length) {
@@ -922,7 +951,7 @@ export default function App() {
     if (dstIdx === srcIdx) return; // 이미 그 교번
     const swapName = common.names[dstIdx] || "";
     const srcCodeOnDate = common.gyobun[mod(srcIdx + shift + dd, len)];
-    const needConfirm = !!swapName.trim();
+    const needConfirm = !skipConfirm && !!swapName.trim();
     const ok = needConfirm
       ? window.confirm(
           `"${targetName}"을(를) ${fmt(dateObj)} 기준 교번 ${newCode} 자리로 옮기면\n` +
@@ -948,7 +977,9 @@ export default function App() {
     setCommonMap(nextMap);
     try {
       await saveCommonDataToDB(nextMap);
-    } catch {}
+    } catch (e) {
+      onSaveFail(e);
+    }
 
     // TSV(교대 등 TSV 소속은 이것이 원본) — 이름 칸만 교환
     setTablesByDepot((prev) => {
@@ -1418,7 +1449,7 @@ export default function App() {
           }
           if (fixedAny) {
             current = fixed;
-            saveCommonDataToDB(current).catch(() => {});
+            saveCommonDataToDB(current).catch(onSaveFail);
           }
           setCommonMap(current);
         }
@@ -1509,7 +1540,7 @@ export default function App() {
       }
       if (Object.keys(map).length) {
         setCommonMap(map);
-        saveCommonDataToDB(map).catch(() => {});
+        saveCommonDataToDB(map).catch(onSaveFail);
       }
     } catch (e) {
       console.warn("[TSV→Common]", e);
@@ -1565,7 +1596,7 @@ export default function App() {
         next[key] = updated;
         changed = true;
       }
-      if (changed) saveCommonDataToDB(next).catch(() => {});
+      if (changed) saveCommonDataToDB(next).catch(onSaveFail);
       return changed ? next : prev;
     });
   }, [tablesByDepot, anchorDateByDepot, loaded, commonMap === null]);
@@ -1599,7 +1630,7 @@ export default function App() {
           changed = true;
         }
       }
-      if (changed) saveCommonDataToDB(nextMap).catch(() => {});
+      if (changed) saveCommonDataToDB(nextMap).catch(onSaveFail);
       return changed ? nextMap : prevMap;
     });
 
@@ -1736,7 +1767,7 @@ export default function App() {
     }
 
     setCommonMap(finalMap);
-    saveCommonDataToDB(finalMap).catch(() => {});
+    saveCommonDataToDB(finalMap).catch(onSaveFail);
     setSelectedDepot(depot);
     setHomeDepot(depot);
     if (wizName) setMyNameForDepot(depot, wizName);
@@ -1819,6 +1850,7 @@ export default function App() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
       } catch (e) {
         console.warn("[SAVE]", e);
+        onSaveFail(e);
       }
     }, SAVE_DEBOUNCE);
     return () => clearTimeout(timer);
@@ -2001,20 +2033,42 @@ export default function App() {
   const days = monthGridMonday(selectedDate);
   const todayISO = fmt(today);
 
+  // ── 달력 좌우 스와이프 (달 이동) — DOM 직접 이동, 손 뗄 때만 상태 변경 ──
   const swipeRef = React.useRef({ x: 0, y: 0, lock: null });
   const lastMoveRef = React.useRef({ x: 0, t: 0 });
   const SWIPE_X_THRESHOLD = 40,
     VELOCITY_THRESHOLD = 0.35,
     ACTIVATION_THRESHOLD = 10,
-    SNAP_MS = 320;
-
+    SNAP_MS = 260;
+  const setGridWrap = React.useCallback((el) => {
+    gridWrapRef.current = el;
+    if (el && !el.style.transform) el.style.transform = "translateX(-33.3333%)";
+  }, []);
+  const moveStrip = (px, anim, pct = -33.3333) => {
+    const el = gridWrapRef.current;
+    if (!el) return;
+    el.style.transition = anim ? `transform ${SNAP_MS}ms ease-out` : "none";
+    el.style.transform = `translateX(calc(${pct}% + ${px}px))`;
+  };
+  const monthBusy = React.useRef(false);
+  function slideMonth(dir) {
+    if (monthBusy.current) return;
+    monthBusy.current = true;
+    moveStrip(0, true, dir > 0 ? -66.6667 : 0);
+    setTimeout(() => {
+      flushSync(() => {
+        setSelectedDate((prev) => addMonthsSafe(prev, dir));
+        setCalHasSelection(false);
+      });
+      moveStrip(0, false);
+      monthBusy.current = false;
+    }, SNAP_MS);
+  }
   const onCalTouchStart = (e) => {
     if (e.target.closest("[data-no-gesture]")) return;
     const t = e.touches[0];
     swipeRef.current = { x: t.clientX, y: t.clientY, lock: null };
     lastMoveRef.current = { x: t.clientX, t: performance.now() };
-    setIsSnapping(false);
-    setDragX(0);
   };
   const onCalTouchMove = (e) => {
     if (e.target.closest("[data-no-gesture]")) return;
@@ -2024,21 +2078,20 @@ export default function App() {
     if (swipeRef.current.lock === null) {
       if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > ACTIVATION_THRESHOLD)
         swipeRef.current.lock = "h";
-      else if (
-        Math.abs(dy) > Math.abs(dx) &&
-        Math.abs(dy) > ACTIVATION_THRESHOLD
-      )
+      else if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > ACTIVATION_THRESHOLD)
         swipeRef.current.lock = "v";
     }
     if (swipeRef.current.lock === "h") {
-      e.preventDefault();
-      setDragX(dx);
+      if (e.cancelable) e.preventDefault();
+      longPressActiveRef.current = false;
+      clearTimeout(longPressTimerRef.current);
+      moveStrip(dx, false);
       lastMoveRef.current = { x: t.clientX, t: performance.now() };
     }
   };
   const onCalTouchEnd = (e) => {
     if (swipeRef.current.lock !== "h") {
-      setDragX(0);
+      swipeRef.current = { x: 0, y: 0, lock: null };
       return;
     }
     const t = e.changedTouches[0];
@@ -2046,39 +2099,10 @@ export default function App() {
     const now = performance.now(),
       dt = Math.max(1, now - lastMoveRef.current.t);
     const vx = (t.clientX - lastMoveRef.current.x) / dt;
-    const width =
-      gridWrapRef.current?.parentElement?.offsetWidth ||
-      (gridWrapRef.current?.offsetWidth
-        ? gridWrapRef.current.offsetWidth / 3
-        : window.innerWidth);
-    const goNext =
-      dx < 0 &&
-      (Math.abs(dx) > SWIPE_X_THRESHOLD || Math.abs(vx) > VELOCITY_THRESHOLD);
-    const goPrev =
-      dx > 0 &&
-      (Math.abs(dx) > SWIPE_X_THRESHOLD || Math.abs(vx) > VELOCITY_THRESHOLD);
-    setIsSnapping(true);
-    if (goNext) {
-      setDragX(-width);
-      setTimeout(() => {
-        setSelectedDate((prev) => addMonthsSafe(prev, 1));
-        setCalHasSelection(false);
-        setIsSnapping(false);
-        setDragX(0);
-      }, SNAP_MS);
-    } else if (goPrev) {
-      setDragX(width);
-      setTimeout(() => {
-        setSelectedDate((prev) => addMonthsSafe(prev, -1));
-        setCalHasSelection(false);
-        setIsSnapping(false);
-        setDragX(0);
-      }, SNAP_MS);
-    } else {
-      setDragX(0);
-      setTimeout(() => setIsSnapping(false), SNAP_MS);
-    }
     swipeRef.current = { x: 0, y: 0, lock: null };
+    const go = Math.abs(dx) > SWIPE_X_THRESHOLD || Math.abs(vx) > VELOCITY_THRESHOLD;
+    if (go && dx !== 0) slideMonth(dx < 0 ? 1 : -1);
+    else moveStrip(0, true);
   };
 
   const V_SNAP_MS = 300,
@@ -2439,6 +2463,10 @@ export default function App() {
       baseCode,
       hasTodayCode,
       hasTodayName,
+      curTimes: (() => {
+        const t = computeInOut(row, selectedDate, holidaySet);
+        return t.in && t.in !== "-" ? `${t.in} → ${t.out}` : "";
+      })(),
     });
   }
 
@@ -2448,6 +2476,139 @@ export default function App() {
     return String(p).trim();
   }, [peopleRows, routeTarget]);
 
+  // ───────────── v2 UI 상태·도우미 ─────────────
+  const uiPrefs = useUiPrefs();
+  const uiFs = Number(uiPrefs.fs) || 1;
+  const [whoSheet, setWhoSheet] = useState(false);
+  const [rosterSearch, setRosterSearch] = useState(null);
+  const [vp, setVp] = useState(() => ({
+    w: typeof window !== "undefined" ? window.innerWidth : 390,
+    h: typeof window !== "undefined" ? window.innerHeight : 844,
+  }));
+  useEffect(() => {
+    const on = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", on);
+    window.addEventListener("orientationchange", on);
+    return () => {
+      window.removeEventListener("resize", on);
+      window.removeEventListener("orientationchange", on);
+    };
+  }, []);
+  const vpW = vp.w,
+    vpH = vp.h;
+  const calAreaRef = React.useRef(null);
+  const [calAreaH, setCalAreaH] = useState(0);
+  useLayoutEffect(() => {
+    const el = calAreaRef.current;
+    if (!el) return;
+    const m = () => setCalAreaH(el.clientHeight || 0);
+    m();
+    const ro = new ResizeObserver(m);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [selectedTab, showSetupWizard]);
+  // 하단 탭바 실제 높이 → CSS 변수 (화면 높이 계산용)
+  useLayoutEffect(() => {
+    const el = tabbarRef.current;
+    if (!el) return;
+    const m = () =>
+      document.documentElement.style.setProperty("--tabbar-h", `${el.offsetHeight || 64}px`);
+    m();
+    const ro = new ResizeObserver(m);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // 근무 종류: day / night / dae / off(비번) / hol(휴무) / etc(교육·휴가 등)
+  function dayKindOf(row, date) {
+    const d = row?.dia;
+    if (d == null || d === "") return "off";
+    if (typeof d === "string") {
+      const c = d.replace(/\s/g, "");
+      if (c === "교육" || c === "휴가") return "etc";
+      if (c.startsWith("휴")) return "hol";
+      if (c.endsWith("~") || c === "비번" || c === "비") return "off";
+    }
+    const t = computeInOut(row, date, holidaySet);
+    if (t.isNight) return "night";
+    if (typeof d === "string" && /^대/.test(d)) return "dae";
+    if (typeof d === "string" && !/^\d/.test(d) && d !== "주") return "etc";
+    return "day";
+  }
+  // 교번 코드(13d, 32~, 휴3, 대6, 13D …) 종류 — 근무시간표로 야간 판정
+  const codeKind = React.useCallback(
+    (code) => {
+      const s0 = String(code || "").trim();
+      const low = s0.toLowerCase();
+      if (!s0) return "off";
+      if (s0 === "휴가" || s0 === "교육") return "etc";
+      if (/^휴/.test(s0)) return "hol";
+      if (/~$/.test(s0) || s0 === "비번" || s0 === "비") return "off";
+      const key = /^\d+$/.test(low) ? low + "d" : low;
+      const wt = String(currentCommonData?.worktime?.nor?.[key] || "").replace(/\s/g, "");
+      if (wt && wt !== "----") {
+        const [a, b] = wt.split("-");
+        if (a && !b) return "night";
+      }
+      if (s0 === "야") return "night";
+      if (/^대/.test(s0)) return "dae";
+      return "day";
+    },
+    [currentCommonData]
+  );
+
+  // 되돌리기용 — 바꾸기 직전 상태를 통째로 기억
+  function snapshotForUndo() {
+    const snap = {
+      commonMap,
+      tablesByDepot,
+      overridesByDepot,
+      nameOverridesByDepot,
+      myNameMap,
+      routeTargetName,
+      highlightMap,
+    };
+    return () => {
+      setCommonMap(snap.commonMap);
+      setTablesByDepot(snap.tablesByDepot);
+      setOverridesByDepot(snap.overridesByDepot);
+      setNameOverridesByDepot(snap.nameOverridesByDepot);
+      setMyNameMap(snap.myNameMap);
+      setRouteTargetName(snap.routeTargetName);
+      setHighlightMap(snap.highlightMap);
+      if (snap.commonMap) saveCommonDataToDB(snap.commonMap).catch(onSaveFail);
+      setTimeout(() => toast("되돌렸어요"), 50);
+    };
+  }
+
+  // 전체 탭 칸 목록
+  const rosterEntries = (() => {
+    if (selectedTab !== "roster") return [];
+    const src =
+      orderMode === "dia"
+        ? diaGridRows
+        : orderMode === "name"
+        ? nameGridRows
+        : rosterBySeqAt(selectedDate);
+    const q = String(rosterSearch || "").replace(/\s+/g, "");
+    return src
+      .map(({ name, row }) => ({
+        name,
+        row,
+        label:
+          row?.dia == null
+            ? "-"
+            : typeof row.dia === "number"
+            ? `${row.dia}D`
+            : String(row.dia).replace(/\s+/g, ""),
+        kind: dayKindOf(row, selectedDate),
+        shownName: displayName(name, selectedDate),
+        overridden: hasOverride(selectedDepot, selectedDate, name),
+        nameOv: hasNameOverride(selectedDepot, selectedDate, name),
+      }))
+      .filter((e) => !q || e.name.includes(q) || String(e.shownName).includes(q));
+  })();
+
   return (
     <div className="app-shell">
       {!isPortrait && <LandscapeOverlay />}
@@ -2455,9 +2616,8 @@ export default function App() {
         aria-hidden={!isPortrait}
         inert={!isPortrait ? "" : undefined}
         ref={appRef}
-        className="max-w-7xl mx-auto relative pb-0"
+        className="max-w-7xl mx-auto relative pb-0 app-root-h"
         style={{
-          height: "100vh",
           overflowY:
             selectedTab === "settings" || selectedTab === "compare"
               ? "auto"
@@ -2468,872 +2628,471 @@ export default function App() {
           msOverflowStyle: "none",
           touchAction: selectedTab === "compare" ? "pan-y" : "manipulation",
           // compare 탭에서 아래 탭바에 가려지지 않도록 하단 패딩
-          paddingBottom: selectedTab === "compare" ? "80px" : undefined,
+          paddingBottom:
+            selectedTab === "compare" || selectedTab === "settings"
+              ? "calc(var(--tabbar-h) + 16px)"
+              : undefined,
         }}
       >
-        {/* 홈 탭 */}
+        {/* 홈 탭 — 오늘 카드 + 화면 높이에 맞춘 달력 */}
         {selectedTab === "home" && (
-          <div
-            ref={homeWrapRef}
-            className="mt-4 select-none overflow-hidden rounded-2xl overscroll-contain"
-            style={{
-              height: slideViewportH,
-              touchAction: isHomeCalLocked ? "none" : "pan-y",
-            }}
-            onTouchStart={vHome.onStart}
-            onTouchMove={vHome.onMove}
-            onTouchEnd={vHome.onEnd}
-            onTouchCancel={vHome.onCancel}
-            onWheel={(e) => {
-              if (isHomeCalLocked) e.preventDefault();
-              if (snapYHome) return;
-              const TH = 40;
-              if (e.deltaY > TH && homePage === 0) {
-                setSnapYHome(true);
-                setDragYHome(-(homeWrapRef.current?.offsetHeight || 500));
-                setTimeout(() => {
-                  setHomePage(1);
-                  setSnapYHome(false);
-                  setDragYHome(0);
-                }, 320);
-              } else if (e.deltaY < -TH && homePage === 1) {
-                setSnapYHome(true);
-                setDragYHome(homeWrapRef.current?.offsetHeight || 500);
-                setTimeout(() => {
-                  setHomePage(0);
-                  setSnapYHome(false);
-                  setDragYHome(0);
-                }, 320);
-              }
-            }}
-          >
-            <div
-              className="relative"
-              style={{
-                transform: `translateY(${
-                  (homePage === 0 ? 0 : -slideViewportH) + dragYHome
-                }px)`,
-                transition: snapYHome
-                  ? `transform ${V_SNAP_MS}ms ease-out`
-                  : "none",
-                willChange: "transform",
-              }}
-              onTransitionEnd={vHome.onTransitionEnd}
-            >
-              {/* Panel 0: 캘린더 */}
-              <div
-                ref={homePanelRefs[0]}
-                className="bg-gray-800 rounded-2xl p-3 shadow mb-7"
-                style={{ minHeight: slideViewportH }}
-              >
-                <div className="flex items-center justify-between mb-0">
-                  <h2 className="text-lg font-semibold flex items-center gap-2">
-                    <CalendarIcon className="w-5 h-5" />
-                    {selectedDate.getFullYear()}년 {selectedDate.getMonth() + 1}
-                    월
-                  </h2>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="month"
-                      className="bg-gray-700 rounded-xl px-2 py-1 text-xs"
-                      value={`${selectedDate.getFullYear()}-${String(
-                        selectedDate.getMonth() + 1
-                      ).padStart(2, "0")}`}
-                      onChange={(e) => {
-                        const [y, m] = String(e.target.value || "")
-                          .split("-")
-                          .map(Number);
-                        if (!y || !m) return; // 비우기(지우기) 시 무시
-                        setSelectedDate(
-                          stripTime(new Date(y, (m || 1) - 1, 1))
-                        );
-                        setCalHasSelection(false);
-                      }}
-                    />
-                    {fmt(selectedDate) !== fmt(today) && (
-                      <button
-                        className="px-2 py-1 rounded-xl bg-indigo-500 text-white text-xs"
-                        onClick={() => {
-                          setSelectedDate(today);
-                          setCalHasSelection(true);
-                          lastClickedRef.current = fmt(today);
-                        }}
-                      >
-                        오늘로
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 mb-2 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-300">소속</span>
-                    <select
-                      className="bg-gray-700 rounded-xl p-1 text-xs"
-                      value={selectedDepot}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setSelectedDepot(v);
-                        setHomeDepot(v);
-                      }}
-                    >
-                      {DEPOTS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="text-xs text-gray-300">대상 이름</span>
-                    <select
-                      className="bg-gray-700 rounded-xl p-1 text-xs"
-                      value={tempName || myName}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === myName) setTempName("");
-                        else setTempName(val);
-                      }}
-                    >
-                      {[myName, ...nameList.filter((n) => n !== myName)].map(
-                        (n) => (
-                          <option key={n} value={n}>
-                            {n}
-                          </option>
-                        )
+          <div className="ui-screen" ref={homeWrapRef}>
+            <div className="ui-between" style={{ height: 40 }}>
+              <h1 className="ui-h1">
+                {today.getMonth() + 1}월 {today.getDate()}일{" "}
+                <span className="ui-muted" style={{ fontWeight: 600 }}>
+                  {["일", "월", "화", "수", "목", "금", "토"][today.getDay()]}요일
+                </span>
+              </h1>
+              <button className="ui-pill" onClick={() => setWhoSheet(true)}>
+                {selectedDepot} · {tempName || myName || "이름 선택"}
+                <ChevronDown size={15} />
+              </button>
+            </div>
+            {(() => {
+              const person = tempName || myName;
+              const d0 = calHasSelection ? selectedDate : today;
+              const info = (d) => {
+                const r = rowAtDateForNameWithOverride(person, d);
+                const t = computeInOut(r, d, holidaySet);
+                const label = r?.dia == null ? "-" : typeof r.dia === "number" ? `${r.dia}D` : String(r.dia);
+                return { r, t, label, kind: dayKindOf(r, d) };
+              };
+              const a = info(d0);
+              const n1 = addDaysSafe(d0, 1),
+                n2 = addDaysSafe(d0, 2);
+              const b = info(n1),
+                c = info(n2);
+              const isT = fmt(d0) === fmt(today);
+              const off = a.kind === "off" || a.kind === "hol" || a.kind === "etc";
+              const wkd = ["일", "월", "화", "수", "목", "금", "토"];
+              const mini = (x, d, lbl) => (
+                <>
+                  {lbl} <b className={"k-" + x.kind}>{x.label}</b>
+                  {x.t.in && x.t.in !== "-" ? ` ${x.t.in}` : ""}
+                </>
+              );
+              return (
+                <button
+                  className="ui-today"
+                  onClick={() => {
+                    setRouteTargetName(tempName || "");
+                    setRoutePage(0);
+                    setSelectedTab("route");
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="ui-sub" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      {isT ? "오늘" : krDate(d0)}
+                      {person && person !== myName ? ` · ${person}` : ""}
+                      <span className="ui-badge" style={{ background: "transparent", padding: 0 }}>
+                        {a.t.isNight ? "야간" : off ? "" : a.t.combo === "토" ? "토요일" : a.t.combo === "휴" ? "휴일" : "평일"}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 10, whiteSpace: "nowrap" }}>
+                      <span className={"big k-" + a.kind}>{a.label}</span>
+                      {!off && a.t.in !== "-" && (
+                        <span className="time">
+                          {a.t.in} <span className="ui-muted">→</span> {a.t.out}
+                        </span>
                       )}
-                    </select>
-                    {tempName && (
-                      <button
-                        onClick={() => setTempName("")}
-                        className="px-2 py-1 rounded-xl bg-orange-700 text-[11px] text-gray-200"
-                      >
-                        내이름
-                      </button>
-                    )}
+                      {off && <span className="time ui-muted">쉬는 날</span>}
+                    </div>
+                    <div className="ui-sub" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontWeight: 500 }}>
+                      {mini(b, n1, isT ? "내일" : wkd[n1.getDay()])} · {mini(c, n2, isT ? "모레" : wkd[n2.getDay()])}
+                    </div>
                   </div>
-                  {tempName && (
-                    <div className="text-[11px] text-yellow-400">
-                      {tempName}님의 근무표 임시 보기 중
-                    </div>
-                  )}
+                  <div className="go">
+                    <span>
+                      <MapIcon size={20} />
+                    </span>
+                    행로표
+                  </div>
+                </button>
+              );
+            })()}
+            <div className="ui-between" style={{ marginTop: 6, height: 38 }}>
+              <div className="ui-row" style={{ gap: 0 }}>
+                <button className="ui-iconbtn" style={{ border: 0, boxShadow: "none", background: "transparent" }} aria-label="이전 달" onClick={() => slideMonth(-1)}>
+                  <ChevronLeft size={19} />
+                </button>
+                <label style={{ position: "relative", fontSize: "calc(17px * var(--ui-fs, 1))", fontWeight: 800 }}>
+                  {selectedDate.getFullYear()}년 {selectedDate.getMonth() + 1}월
+                  <input
+                    type="month"
+                    aria-label="달 고르기"
+                    style={{ position: "absolute", inset: 0, opacity: 0, width: "100%" }}
+                    value={`${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}`}
+                    onChange={(e) => {
+                      const [y, m] = String(e.target.value || "").split("-").map(Number);
+                      if (!y || !m) return;
+                      setSelectedDate(stripTime(new Date(y, m - 1, 1)));
+                      setCalHasSelection(false);
+                    }}
+                  />
+                </label>
+                <button className="ui-iconbtn" style={{ border: 0, boxShadow: "none", background: "transparent" }} aria-label="다음 달" onClick={() => slideMonth(1)}>
+                  <ChevronRight size={19} />
+                </button>
+              </div>
+              {fmt(selectedDate).slice(0, 7) !== fmt(today).slice(0, 7) || !calHasSelection ? (
+                <button
+                  className="ui-pill"
+                  style={{ height: 32 }}
+                  onClick={() => {
+                    setSelectedDate(today);
+                    setCalHasSelection(true);
+                    lastClickedRef.current = fmt(today);
+                  }}
+                >
+                  오늘
+                </button>
+              ) : (
+                <div className="ui-row ui-sub" style={{ gap: 8, fontSize: "calc(11px * var(--ui-fs, 1))" }}>
+                  <span><i style={{ display: "inline-block", width: 7, height: 7, borderRadius: 4, background: "var(--dia-day)", marginRight: 3 }} />주간</span>
+                  <span><i style={{ display: "inline-block", width: 7, height: 7, borderRadius: 4, background: "var(--dia-night)", marginRight: 3 }} />야간</span>
+                  <span><i style={{ display: "inline-block", width: 7, height: 7, borderRadius: 4, background: "var(--dia-dae)", marginRight: 3 }} />대기</span>
                 </div>
-
-                <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-gray-300 mb-1">
-                  {["일", "월", "화", "수", "목", "금", "토"].map((w, idx) => (
+              )}
+            </div>
+            <div className="ui-cal-head">
+              {["일", "월", "화", "수", "목", "금", "토"].map((w, i) => (
+                <div key={w} className={i === 0 ? "ui-sun" : i === 6 ? "ui-sat" : ""} style={{ padding: "2px 0" }}>
+                  {w}
+                </div>
+              ))}
+            </div>
+            <div className="ui-cal-area" ref={calAreaRef} onTouchStart={onCalTouchStart} onTouchMove={onCalTouchMove} onTouchEnd={onCalTouchEnd}>
+              <div
+                ref={setGridWrap}
+                style={{ display: "flex", width: "300%", height: "100%", willChange: "transform" }}
+              >
+                {[-1, 0, 1].map((offset) => {
+                  const monthDate = addMonthsSafe(selectedDate, offset);
+                  const all = monthGridSunday(monthDate);
+                  const mIdx = monthDate.getMonth();
+                  let last = 0;
+                  all.forEach((d, i) => {
+                    if (d.getMonth() === mIdx) last = i;
+                  });
+                  const rows = Math.floor(last / 7) + 1;
+                  const cells = all.slice(0, rows * 7);
+                  const cellH = calAreaH ? (calAreaH - (rows - 1) * 3 - 2) / rows : 80;
+                  const showIn = cellH >= 50 * uiFs;
+                  const showOut = cellH >= 66 * uiFs;
+                  const activeName = tempName || myName;
+                  return (
                     <div
-                      key={w}
-                      className={
-                        "py-0.5 " +
-                        (idx === 6
-                          ? "text-blue-400"
-                          : idx === 0
-                          ? "text-red-400"
-                          : "text-white")
-                      }
+                      key={offset}
+                      className="ui-cal-month"
+                      style={{ width: "calc(100% / 3)", gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
                     >
-                      {w}
+                      {offset !== 0 && Math.abs(offset) === 1 && false}
+                      {cells.map((d, i) => {
+                        const isoD = fmt(d);
+                        const isToday = isoD === todayISO;
+                        const isSel = calHasSelection && isoD === fmt(selectedDate) && !isToday;
+                        const isOut = d.getMonth() !== mIdx;
+                        const row = offset === 0 || !isOut ? rowAtDateForNameWithOverride(activeName, d) : null;
+                        const t = computeInOut(row, d, holidaySet);
+                        const k = dayKindOf(row, d);
+                        const lab = row?.dia == null ? "" : typeof row.dia === "number" ? `${row.dia}D` : String(row.dia);
+                        const dt = getDayType(d, holidaySet);
+                        const work = !(k === "off" || k === "hol" || k === "etc") && t.in && t.in !== "-";
+                        return (
+                          <button
+                            key={i}
+                            className={"ui-cell" + (isOut ? " out" : "") + (isToday ? " today" : "") + (isSel ? " sel" : "") + (cellH >= 88 * uiFs ? " roomy" : "")}
+                            onTouchStart={() => {
+                              longPressDidFireRef.current = false;
+                              longPressActiveRef.current = true;
+                              clearTimeout(longPressTimerRef.current);
+                              longPressTimerRef.current = setTimeout(() => {
+                                if (!longPressActiveRef.current) return;
+                                longPressDidFireRef.current = true;
+                                const person = (tempName || myName || "").trim();
+                                if (!person) return;
+                                try {
+                                  navigator.vibrate?.(12);
+                                } catch {}
+                                setDutyModal({ open: true, date: stripTime(d), name: person });
+                              }, LONG_MS);
+                            }}
+                            onTouchMove={() => {
+                              longPressActiveRef.current = false;
+                              clearTimeout(longPressTimerRef.current);
+                            }}
+                            onTouchEnd={() => {
+                              clearTimeout(longPressTimerRef.current);
+                              longPressActiveRef.current = false;
+                            }}
+                            onContextMenu={(e) => e.preventDefault()}
+                            onClick={() => {
+                              if (longPressDidFireRef.current) {
+                                longPressDidFireRef.current = false;
+                                return;
+                              }
+                              const iso2 = fmt(d);
+                              if (lastClickedRef.current === iso2 && calHasSelection) {
+                                setRouteTargetName(tempName || "");
+                                setRoutePage(0);
+                                setSelectedTab("route");
+                              } else {
+                                setSelectedDate(stripTime(d));
+                                lastClickedRef.current = iso2;
+                                setCalHasSelection(true);
+                              }
+                            }}
+                            aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 ${lab} ${work ? t.in + " " + t.out : ""}`}
+                          >
+                            {row && hasOverride(selectedDepot, d, activeName) && <span className="dot" />}
+                            <span className={"d " + (dt === "휴" ? "ui-sun" : dt === "토" ? "ui-sat" : "")} style={isToday ? { color: "var(--accent)" } : undefined}>
+                              {d.getDate()}
+                            </span>
+                            <span className={"dia k-" + k}>{lab}</span>
+                            {work && showIn && <span className="t">{t.in}</span>}
+                            {work && showOut && <span className="t t2">{t.out}</span>}
+                          </button>
+                        );
+                      })}
                     </div>
+                  );
+                })}
+              </div>
+            </div>
+            {vpH >= 700 && (
+              <div className="ui-muted" style={{ fontSize: "calc(11.5px * var(--ui-fs, 1))", textAlign: "center", marginTop: 5 }}>
+                누르면 그날 근무 · 꾹 누르면 근무 변경 · 좌우로 달 이동
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 전체 탭 — 75명 한 화면, 주·야·비번·휴 묶음 */}
+        {selectedTab === "roster" && (
+          <div className={"ui-scroll" + (vpH < 800 ? " ui-short" : "")}>
+            {(() => {
+              const short = vpH < 800;
+              const narrow = vpW < 350;
+              const seg = (
+                <div className="ui-seg" role="tablist" aria-label="정렬" style={short ? { flex: "none" } : { marginTop: 8 }}>
+                  {[
+                    ["person", "순번"],
+                    ["dia", "DIA"],
+                    ["name", "이름"],
+                  ].map(([k, t]) => (
+                    <button key={k} role="tab" aria-selected={orderMode === k} onClick={() => setOrderMode(k)}>
+                      {t}
+                    </button>
                   ))}
                 </div>
-
-                <div
-                  className="select-none overflow-hidden"
-                  onTouchStart={onCalTouchStart}
-                  onTouchMove={onCalTouchMove}
-                  onTouchEnd={onCalTouchEnd}
-                >
-                  <div
-                    ref={gridWrapRef}
-                    className="flex"
-                    style={{
-                      width: "300%",
-                      transform: `translateX(calc(-33.333% + ${dragX}px))`,
-                      transition: isSnapping
-                        ? "transform 320ms ease-out"
-                        : "none",
-                      willChange: "transform",
+              );
+              const depotPill = (
+                <label className="ui-pill" style={{ position: "relative", height: 32, padding: "0 8px 0 10px", flex: "none" }}>
+                  {selectedDepot}
+                  <ChevronDown size={14} />
+                  <select
+                    aria-label="소속"
+                    value={selectedDepot}
+                    style={{ position: "absolute", inset: 0, opacity: 0 }}
+                    onChange={(e) => {
+                      setSelectedDepot(e.target.value);
+                      setHomeDepot(e.target.value);
                     }}
                   >
-                    {[-1, 0, 1].map((offset) => {
-                      const monthDate = addMonthsSafe(selectedDate, offset);
-                      const monthDays = monthGridSunday(monthDate);
-                      const thisMonthIdx = monthDate.getMonth();
-                      const lastCellIdx = (() => {
-                        let last = 0;
-                        for (let i = 0; i < monthDays.length; i++) {
-                          if (monthDays[i].getMonth() === thisMonthIdx)
-                            last = i;
-                        }
-                        return last;
-                      })();
-                      const actualRows = Math.floor(lastCellIdx / 7) + 1;
-                      return (
-                        <div
-                          key={offset}
-                          className="grid grid-cols-7 gap-1 px-1 py-1 box-border flex-shrink-0"
-                          style={{
-                            width: "calc(100% / 3)",
-                            height: "100%",
-                            gridTemplateRows: "repeat(6, minmax(0,1fr))",
-                          }}
-                        >
-                          {monthDays.map((d, i) => {
-                            const rowIndex = Math.floor(i / 7),
-                              isHiddenRow = rowIndex >= actualRows;
-                            const isoD = fmt(d),
-                              isToday = isoD === fmt(today),
-                              isSelected =
-                                calHasSelection && isoD === fmt(selectedDate);
-                            const isOutside = d.getMonth() !== thisMonthIdx;
-                            const activeName = tempName || myName;
-                            const row = rowAtDateForNameWithOverride(
-                              activeName,
-                              d
-                            );
-                            const t = computeInOut(row, d, holidaySet);
-                            const diaLabel =
-                              row?.dia == null
-                                ? "-"
-                                : (hasOverride(selectedDepot, d, activeName)
-                                    ? "*"
-                                    : "") +
-                                  (typeof row.dia === "number"
-                                    ? `${row.dia}D`
-                                    : String(row.dia));
-                            const dayType = getDayType(d, holidaySet);
-                            const dayColor =
-                              dayType === "토"
-                                ? "text-blue-400"
-                                : dayType === "휴"
-                                ? "text-red-400"
-                                : "text-gray-100";
-                            // 🌙 색상: computeInOut 의 isNight 로 통일 (worktime 기반)
-                            //   - 야간 → 하늘색
-                            //   - 일반 근무 → 노란색
-                            //   - 비번/휴무 → 색 없음
-                            let diaColorClass = "";
-                            const diaStr = String(row?.dia || "").replace(
-                              /\s/g,
-                              ""
-                            );
-                            const isOff =
-                              !diaStr ||
-                              diaStr.startsWith("휴") ||
-                              diaStr.includes("비번") ||
-                              diaStr === "비" ||
-                              diaStr.endsWith("~");
-                            if (!isOff && row?.dia != null) {
-                              diaColorClass = t.isNight
-                                ? "text-sky-300"
-                                : "text-yellow-300";
-                            }
-                            return (
-                              <button
-                                key={i}
-                                onTouchStart={(e) => {
-                                  longPressDidFireRef.current = false;
-                                  longPressActiveRef.current = true;
-                                  clearTimeout(longPressTimerRef.current);
-                                  longPressTimerRef.current = setTimeout(() => {
-                                    if (!longPressActiveRef.current) return;
-                                    longPressDidFireRef.current = true;
-                                    const person = (
-                                      tempName ||
-                                      myName ||
-                                      ""
-                                    ).trim();
-                                    if (!person) return; // 대상 이름 없음
-                                    setDutyModal({
-                                      open: true,
-                                      date: stripTime(d),
-                                      name: person,
-                                    });
-                                  }, LONG_MS);
-                                }}
-                                onTouchMove={(e) => {
-                                  longPressActiveRef.current = false;
-                                  clearTimeout(longPressTimerRef.current);
-                                }}
-                                onTouchEnd={(e) => {
-                                  clearTimeout(longPressTimerRef.current);
-                                  longPressActiveRef.current = false;
-                                }}
-                                onClick={() => {
-                                  if (longPressDidFireRef.current) {
-                                    longPressDidFireRef.current = false;
-                                    return;
-                                  }
-                                  const iso2 = fmt(d);
-                                  if (lastClickedRef.current === iso2) {
-                                    setRouteTargetName(
-                                      tempName ? tempName : ""
-                                    );
-                                    setSelectedTab("route");
-                                    setRoutePage(0);
-                                    setDragYRoute(0);
-                                  } else {
-                                    setSelectedDate(stripTime(d));
-                                    lastClickedRef.current = iso2;
-                                    setCalHasSelection(true);
-                                  }
-                                }}
-                                className={
-                                  "w-full h-full rounded-lg text-left relative " +
-                                  (isHiddenRow
-                                    ? " invisible pointer-events-none "
-                                    : "") +
-                                  (isOutside
-                                    ? "bg-gray-800/40 opacity-60"
-                                    : "bg-gray-700/60 hover:bg-gray-700")
-                                }
-                                aria-hidden={isHiddenRow ? "true" : undefined}
-                                tabIndex={isHiddenRow ? -1 : 0}
-                                style={{ padding: "0.5rem" }}
-                                title={`${diaLabel} / ${t.combo}/${t.in}/${t.out}`}
-                              >
-                                {/* 오늘 빨강 테두리 (항상 유지) */}
-                                {isToday && (
-                                  <span className="absolute inset-0 rounded-lg ring-2 ring-red-400 pointer-events-none" />
-                                )}
-                                {/* 선택 파랑 테두리 — 오늘이 아닐 때만 */}
-                                {isSelected && !isToday && (
-                                  <span className="absolute inset-0 rounded-lg ring-2 ring-blue-400 pointer-events-none" />
-                                )}
-                                <div>
-                                  <div className="flex items-center justify-between">
-                                    <div
-                                      className={
-                                        "font-semibold text-sm " + dayColor
-                                      }
-                                    >
-                                      {d.getDate()}
-                                    </div>
-                                  </div>
-                                  <div
-                                    className={
-                                      "mt-1 text-[10px] leading-4 " +
-                                      (isOutside
-                                        ? "text-gray-300"
-                                        : "text-gray-100")
-                                    }
-                                  >
-                                    <div
-                                      className={`whitespace-nowrap text-[clamp(14px,2.8vw,15px)] leading-tight ${diaColorClass} mb-[4px]`}
-                                    >
-                                      {diaLabel}
-                                    </div>
-                                    <div className="flex flex-col gap-[3px] leading-[1.08]">
-                                      <div className="whitespace-nowrap text-[clamp(12px,2.6vw,12px)]">
-                                        {t.in}
-                                      </div>
-                                      <div className="whitespace-nowrap text-[clamp(11px,2.6vw,12px)]">
-                                        {t.out}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Panel 1: 선택일 전체 교번 */}
-              <div
-                ref={homePanelRefs[1]}
-                className="bg-gray-800 rounded-2xl p-3 shadow"
-                style={{ minHeight: slideViewportH }}
-              >
-                <div
-                  className="flex items-center justify-between mb-2"
-                  data-no-gesture
-                >
-                  <h3 className="text-lg font-semibold flex items-center gap-2">
-                    <List className="w-5 h-5" />
-                    전체 교번
-                  </h3>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <input
-                      type="date"
-                      className="bg-gray-700 rounded-xl px-2 py-1 text-sm"
-                      value={fmt(selectedDate)}
-                      onChange={(e) => {
-                        const d = parseYMD(e.target.value);
-                        if (d) setSelectedDate(d);
-                      }}
-                    />
-                    <span className="px-2 py-0.5 rounded-full bg-gray-700 text-gray-200 text-[11px]">
-                      {weekdaysKR[(selectedDate.getDay() + 6) % 7]}
-                    </span>
-                    {fmt(selectedDate) !== fmt(today) && (
-                      <button
-                        className="px-2 py-1 rounded-xl bg-indigo-600 text-white text-xs"
-                        onClick={() => setSelectedDate(stripTime(new Date()))}
-                      >
-                        오늘로
+                    {DEPOTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+              return (
+                <>
+                  {rosterEditMode ? (
+                    <div className="ui-between" style={{ height: 40 }}>
+                      <h1 className="ui-h1">전체 교번 수정</h1>
+                      <button className="ui-pill warn" onClick={() => setRosterEditMode(false)}>
+                        <Check size={16} strokeWidth={2.6} />
+                        완료
                       </button>
-                    )}
+                    </div>
+                  ) : (
+                    <div className="ui-row" style={{ height: 40 }}>
+                      <h1 className="ui-h1" style={{ flex: "none" }}>
+                        {short ? "전체" : "전체 교번"}
+                      </h1>
+                      {depotPill}
+                      <div style={{ flex: 1 }} />
+                      {short && seg}
+                      {!(short && narrow) && (
+                        <button className="ui-iconbtn" aria-label="이름 검색" onClick={() => setRosterSearch((v) => (v == null ? "" : null))}>
+                          <Search size={17} />
+                        </button>
+                      )}
+                      {short ? (
+                        <button className="ui-iconbtn" aria-label="수정" onClick={() => setRosterEditMode(true)}>
+                          <Pencil size={16} />
+                        </button>
+                      ) : (
+                        <button className="ui-pill" onClick={() => setRosterEditMode(true)}>
+                          <Pencil size={15} />
+                          수정
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <div style={{ marginTop: 8 }}>
+                    <DateBar
+                      date={selectedDate}
+                      today={today}
+                      onPrev={goPrevDay}
+                      onNext={goNextDay}
+                      onPick={(d) => setSelectedDate(stripTime(d))}
+                      onToday={() => setSelectedDate(today)}
+                    />
                   </div>
-                </div>
-                <div className="flex justify-end mb-2 gap-1.5" data-no-gesture>
-                  <button
-                    className={
-                      "rounded-full px-3 py-1 text-sm font-semibold transition " +
-                      (rosterEditMode
-                        ? "bg-amber-500 hover:bg-amber-400 text-gray-900"
-                        : "bg-gray-700 hover:bg-gray-600 text-gray-100")
-                    }
-                    onClick={() => setRosterEditMode((v) => !v)}
-                  >
-                    {rosterEditMode ? "✓ 완료" : "✏️ 수정"}
-                  </button>
-                  <button
-                    className="rounded-full px-3 py-1 text-sm bg-cyan-600 text-white"
-                    onClick={() =>
-                      setOrderMode((m) =>
-                        m === "person" ? "dia" : m === "dia" ? "name" : "person"
-                      )
-                    }
-                  >
-                    {orderMode === "person"
-                      ? "DIA 순서로 보기"
-                      : orderMode === "dia"
-                      ? "이름순으로 보기"
-                      : "순번으로 보기"}
-                  </button>
-                </div>
-                {rosterEditMode && (
-                  <div className="mb-2 p-2 rounded-lg bg-amber-900/30 border border-amber-500/40 text-[11px] text-amber-200">
-                    🔧 이름 수정 모드 — 셀을 탭하면 이름 변경 창이 열립니다.
-                  </div>
-                )}
-                {/* 홈 panel1 RosterGrid — onPick 유지 (행로표 이동) */}
-                {orderMode === "person" && (
-                  <RosterGrid
-                    rows={rosterBySeqAt(selectedDate)}
-                    holidaySet={holidaySet}
-                    date={selectedDate}
-                    nightDiaThreshold={nightDiaThreshold}
-                    highlightMap={highlightMap}
-                    onPick={(name) => {
-                      setRouteTargetName(name);
-                      if (window.triggerRouteTransition)
-                        window.triggerRouteTransition();
-                      else setSelectedTab("route");
-                    }}
-                    onEditTap={openPersonEditModal}
+                  {rosterEditMode ? (
+                    <div className="ui-editbar">
+                      <Pencil size={15} />
+                      바꿀 사람을 누르세요
+                    </div>
+                  ) : (
+                    !short && seg
+                  )}
+                  {rosterSearch != null && !rosterEditMode && (
+                    <div className="ui-search">
+                      <Search size={17} />
+                      <input autoFocus placeholder="이름 검색" value={rosterSearch} onChange={(e) => setRosterSearch(e.target.value)} />
+                      <button className="ui-pill" style={{ height: 30, border: 0, boxShadow: "none" }} onClick={() => setRosterSearch(null)}>
+                        닫기
+                      </button>
+                    </div>
+                  )}
+                  <RosterBoard
+                    entries={rosterEntries}
+                    grouped={orderMode === "dia"}
                     editMode={rosterEditMode}
-                    displayName={displayName}
-                    hasNameOverride={hasNameOverride}
-                    selectedDepot={selectedDepot}
-                    daySwipe={{
-                      ref: swipeHomeP1.ref,
-                      onStart: swipeHomeP1.onStart,
-                      onMove: swipeHomeP1.onMove,
-                      onEnd: swipeHomeP1.onEnd(goPrevDay, goNextDay),
-                      style: swipeHomeP1.style,
-                    }}
-                    isOverridden={(name, d) =>
-                      hasOverride(selectedDepot, d, name)
-                    }
-                  />
-                )}
-                {orderMode === "dia" && (
-                  <RosterGrid
-                    rows={diaGridRows}
-                    holidaySet={holidaySet}
-                    date={selectedDate}
-                    nightDiaThreshold={nightDiaThreshold}
+                    myName={myName}
                     highlightMap={highlightMap}
-                    onPick={(name) => {
-                      setRouteTargetName(name);
-                      if (window.triggerRouteTransition)
-                        window.triggerRouteTransition();
-                      else setSelectedTab("route");
-                    }}
-                    onEditTap={openPersonEditModal}
-                    editMode={rosterEditMode}
-                    displayName={displayName}
-                    hasNameOverride={hasNameOverride}
-                    selectedDepot={selectedDepot}
-                    daySwipe={{
-                      ref: swipeHomeP1.ref,
-                      onStart: swipeHomeP1.onStart,
-                      onMove: swipeHomeP1.onMove,
-                      onEnd: swipeHomeP1.onEnd(goPrevDay, goNextDay),
-                      style: swipeHomeP1.style,
-                    }}
-                    isOverridden={(name, d) =>
-                      hasOverride(selectedDepot, d, name)
-                    }
-                  />
-                )}
-                {orderMode === "name" && (
-                  <RosterGrid
-                    rows={nameGridRows}
-                    holidaySet={holidaySet}
-                    date={selectedDate}
-                    nightDiaThreshold={nightDiaThreshold}
-                    highlightMap={highlightMap}
-                    onPick={(name) => {
-                      setRouteTargetName(name);
-                      triggerRouteTransition();
-                    }}
-                    onEditTap={openPersonEditModal}
-                    editMode={rosterEditMode}
-                    displayName={displayName}
-                    hasNameOverride={hasNameOverride}
-                    selectedDepot={selectedDepot}
-                    daySwipe={{
+                    short={short}
+                    swipe={{
                       ref: swipeRosterP0.ref,
                       onStart: swipeRosterP0.onStart,
                       onMove: swipeRosterP0.onMove,
                       onEnd: swipeRosterP0.onEnd(goPrevDay, goNextDay),
                       style: swipeRosterP0.style,
                     }}
-                    isOverridden={(name, d) =>
-                      hasOverride(selectedDepot, d, name)
-                    }
+                    onTap={(e) => {
+                      if (rosterEditMode) {
+                        openPersonEditModal(e.name, e.row);
+                        return;
+                      }
+                      setRouteTargetName(e.name === myName ? "" : e.name);
+                      setRoutePage(0);
+                      setSelectedTab("route");
+                    }}
                   />
-                )}
-              </div>
-            </div>
+                  <div className="ui-muted" style={{ fontSize: "calc(11.5px * var(--ui-fs, 1))", textAlign: "center", margin: "10px 0 4px" }}>
+                    {rosterEditMode ? "칸을 누르면 교번·이름을 바꿀 수 있어요" : "이름을 누르면 그 사람 행로표 · 좌우로 밀면 날짜 이동"}
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
 
-        {/* 전체 탭 — onCodeTap 으로 교번 변경 */}
-        {selectedTab === "roster" && (
-          <div
-            className="bg-gray-800 rounded-2xl p-3 shadow mt-4"
-            style={{ minHeight: slideViewportH }}
-          >
-            <div
-              className="flex items-center justify-between mb-2"
-              data-no-gesture
-            >
-              <h2 className="text-lg font-semibold flex items-center gap-2">
-                <List className="w-5 h-5" />
-                전체 교번
-              </h2>
-              <div className="flex items-center gap-2 flex-wrap">
-                <input
-                  type="date"
-                  className="bg-gray-700 rounded-xl px-2 py-1 text-sm"
-                  value={fmt(selectedDate)}
-                  onChange={(e) => {
-                    const d = parseYMD(e.target.value);
-                    if (d) setSelectedDate(d);
-                  }}
-                />
-                <span className="px-2 py-0.5 rounded-full bg-gray-700 text-gray-200 text-[11px]">
-                  {weekdaysKR[(selectedDate.getDay() + 6) % 7]}
-                </span>
-                {fmt(selectedDate) !== fmt(today) && (
-                  <button
-                    className="px-2 py-1 rounded-xl bg-indigo-600 text-white text-xs"
-                    onClick={() => setSelectedDate(stripTime(new Date()))}
-                  >
-                    오늘로
-                  </button>
-                )}
-              </div>
-            </div>
-            <div
-              className="flex items-center justify-between mb-2 gap-2 flex-wrap"
-              data-no-gesture
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-300">소속</span>
-                <select
-                  className="bg-gray-700 rounded-xl px-2 py-1 text-sm"
-                  value={selectedDepot}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setSelectedDepot(v);
-                    setHomeDepot(v);
-                  }}
-                >
+        {/* 행로 탭 — 행로표 / 출근 알람 / 중간 알람 */}
+        {selectedTab === "route" && (
+          <div className="ui-scroll" ref={routeWrapRef}>
+            <div className="ui-row" style={{ height: 40 }}>
+              <h1 className="ui-h1" style={{ flex: 1 }}>행로</h1>
+              {routeTargetPhone ? (
+                <a className="ui-iconbtn" aria-label={`${routeTarget}에게 전화`} href={`tel:${String(routeTargetPhone).replace(/[^0-9+]/g, "")}`}>
+                  <Phone size={16} />
+                </a>
+              ) : null}
+              <label className="ui-pill" style={{ position: "relative", padding: "0 8px 0 10px" }}>
+                {selectedDepot}
+                <ChevronDown size={14} />
+                <select aria-label="소속" value={selectedDepot} style={{ position: "absolute", inset: 0, opacity: 0 }} onChange={(e) => setSelectedDepot(e.target.value)}>
                   {DEPOTS.map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>
                   ))}
                 </select>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  className={
-                    "rounded-full px-3 py-1 text-sm font-semibold transition " +
-                    (rosterEditMode
-                      ? "bg-amber-500 hover:bg-amber-400 text-gray-900"
-                      : "bg-gray-700 hover:bg-gray-600 text-gray-100")
-                  }
-                  onClick={() => setRosterEditMode((v) => !v)}
-                  title="이름 편집"
+              </label>
+              <label className="ui-pill" style={{ position: "relative", padding: "0 8px 0 10px", maxWidth: 120 }}>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{routeTarget || "이름"}</span>
+                <ChevronDown size={14} />
+                <select
+                  aria-label="대상 이름"
+                  value={routeTarget}
+                  style={{ position: "absolute", inset: 0, opacity: 0 }}
+                  onChange={(e) => setRouteTargetName(e.target.value === myName ? "" : e.target.value)}
                 >
-                  {rosterEditMode ? "✓ 완료" : "✏️ 수정"}
-                </button>
-                <button
-                  className="rounded-full px-3 py-1 text-sm bg-cyan-600 text-white"
-                  onClick={() =>
-                    setOrderMode((m) =>
-                      m === "person" ? "dia" : m === "dia" ? "name" : "person"
-                    )
-                  }
-                >
-                  {orderMode === "person"
-                    ? "DIA 순서로 보기"
-                    : orderMode === "dia"
-                    ? "이름순으로 보기"
-                    : "순번으로 보기"}
-                </button>
-              </div>
+                  {[myName, ...nameList.filter((n) => n !== myName)].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-            {rosterEditMode && (
-              <div className="mb-2 p-2 rounded-lg bg-amber-900/30 border border-amber-500/40 text-[11px] text-amber-200">
-                🔧 이름 수정 모드 — 셀을 탭하여 이름을 변경하세요.{" "}
-                <span className="text-amber-300">"오늘 하루만"</span> 또는{" "}
-                <span className="text-amber-300">"영구 개명"</span> 선택 가능.
-              </div>
-            )}
-            {orderMode === "person" && (
-              <RosterGrid
-                rows={rosterBySeqAt(selectedDate)}
-                holidaySet={holidaySet}
+            <div style={{ marginTop: 8 }}>
+              <DateBar
                 date={selectedDate}
-                nightDiaThreshold={nightDiaThreshold}
-                highlightMap={highlightMap}
-                onPick={(name) => {
-                  setRouteTargetName(name);
-                  if (window.triggerRouteTransition)
-                    window.triggerRouteTransition();
-                  else setSelectedTab("route");
-                }}
-                onEditTap={openPersonEditModal}
-                editMode={rosterEditMode}
-                displayName={displayName}
-                hasNameOverride={hasNameOverride}
-                selectedDepot={selectedDepot}
-                daySwipe={{
-                  ref: swipeRosterP0.ref,
-                  onStart: swipeRosterP0.onStart,
-                  onMove: swipeRosterP0.onMove,
-                  onEnd: swipeRosterP0.onEnd(goPrevDay, goNextDay),
-                  style: swipeRosterP0.style,
-                }}
-                isOverridden={(name, d) => hasOverride(selectedDepot, d, name)}
+                today={today}
+                onPrev={goPrevDay}
+                onNext={goNextDay}
+                onPick={(d) => setSelectedDate(stripTime(d))}
+                onToday={() => setSelectedDate(today)}
               />
-            )}
-            {orderMode === "dia" && (
-              <RosterGrid
-                rows={diaGridRows}
-                holidaySet={holidaySet}
-                date={selectedDate}
-                nightDiaThreshold={nightDiaThreshold}
-                highlightMap={highlightMap}
-                onPick={(name) => {
-                  setRouteTargetName(name);
-                  if (window.triggerRouteTransition)
-                    window.triggerRouteTransition();
-                  else setSelectedTab("route");
-                }}
-                onEditTap={openPersonEditModal}
-                editMode={rosterEditMode}
-                displayName={displayName}
-                hasNameOverride={hasNameOverride}
-                selectedDepot={selectedDepot}
-                daySwipe={{
-                  ref: swipeRosterP0.ref,
-                  onStart: swipeRosterP0.onStart,
-                  onMove: swipeRosterP0.onMove,
-                  onEnd: swipeRosterP0.onEnd(goPrevDay, goNextDay),
-                  style: swipeRosterP0.style,
-                }}
-                isOverridden={(name, d) => hasOverride(selectedDepot, d, name)}
-              />
-            )}
-            {orderMode === "name" && (
-              <RosterGrid
-                rows={nameGridRows}
-                holidaySet={holidaySet}
-                date={selectedDate}
-                nightDiaThreshold={nightDiaThreshold}
-                highlightMap={highlightMap}
-                onPick={(name) => {
-                  setRouteTargetName(name);
-                  if (window.triggerRouteTransition)
-                    window.triggerRouteTransition();
-                  else setSelectedTab("route");
-                }}
-                onEditTap={openPersonEditModal}
-                editMode={rosterEditMode}
-                displayName={displayName}
-                hasNameOverride={hasNameOverride}
-                selectedDepot={selectedDepot}
-                daySwipe={{
-                  ref: swipeRosterP0.ref,
-                  onStart: swipeRosterP0.onStart,
-                  onMove: swipeRosterP0.onMove,
-                  onEnd: swipeRosterP0.onEnd(goPrevDay, goNextDay),
-                  style: swipeRosterP0.style,
-                }}
-                isOverridden={(name, d) => hasOverride(selectedDepot, d, name)}
-              />
-            )}
-          </div>
-        )}
-
-        {/* 행로 탭 */}
-        {selectedTab === "route" && (
-          <div
-            ref={routeWrapRef}
-            className="mt-4 select-none overflow-hidden rounded-2xl overscroll-contain"
-            style={{
-              height: slideViewportH,
-              touchAction: isRouteLocked ? "none" : "pan-y",
-            }}
-            onTouchStart={vRoute.onStart}
-            onTouchMove={vRoute.onMove}
-            onTouchEnd={vRoute.onEnd}
-            onTouchCancel={vRoute.onCancel}
-            onWheel={(e) => {
-              if (isRouteLocked) e.preventDefault();
-              if (snapYRoute) return;
-              const TH = 40;
-              if (e.deltaY > TH && routePage < 3) {
-                setSnapYRoute(true);
-                setDragYRoute(-(routeWrapRef.current?.offsetHeight || 500));
-                setTimeout(() => {
-                  setRoutePage((p) => Math.min(p + 1, 3));
-                  setSnapYRoute(false);
-                  setDragYRoute(0);
-                }, V_SNAP_MS);
-              } else if (e.deltaY < -TH && routePage > 0) {
-                setSnapYRoute(true);
-                setDragYRoute(routeWrapRef.current?.offsetHeight || 500);
-                setTimeout(() => {
-                  setRoutePage((p) => Math.max(p - 1, 0));
-                  setSnapYRoute(false);
-                  setDragYRoute(0);
-                }, V_SNAP_MS);
-              }
-            }}
-          >
-            <div
-              className="relative"
-              style={{
-                transform: `translateY(${
-                  -routePage * slideViewportH + dragYRoute
-                }px)`,
-                transition: snapYRoute
-                  ? `transform ${V_SNAP_MS}ms ease-out`
-                  : "none",
-                willChange: "transform",
-              }}
-              onTransitionEnd={vRoute.onTransitionEnd}
-            >
-              {/* Panel 0: 행로 카드 */}
-              <div
-                id="route-panel0"
-                ref={routePanelRefs[0]}
-                className="bg-gray-800 rounded-2xl p-3 shadow mb-10"
-                style={{ minHeight: slideViewportH }}
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold flex items-center gap-2">
-                    <User className="w-5 h-5" />
-                    행로표 ({routeTarget})
-                  </h2>
-                  <div className="flex gap-2 items-center">
-                    <select
-                      className="bg-gray-700 rounded-xl px-2 py-1 text-xs"
-                      value={selectedDepot}
-                      onChange={(e) => setSelectedDepot(e.target.value)}
-                    >
-                      {DEPOTS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="date"
-                      className="bg-gray-700 rounded-xl px-2 py-1 text-xs"
-                      value={fmt(selectedDate)}
-                      onChange={(e) => {
-                        const d = parseYMD(e.target.value);
-                        if (d) setSelectedDate(d);
-                      }}
-                    />
-                    <span className="text-[11px] text-gray-300">{wk}</span>
-                    {fmt(selectedDate) !== fmt(today) && (
-                      <button
-                        className="px-2 py-1 rounded-xl bg-indigo-500 text-white text-xs"
-                        onClick={() => setSelectedDate(stripTime(new Date()))}
-                      >
-                        오늘로
-                      </button>
+            </div>
+            <div className="ui-seg" role="tablist" style={{ marginTop: 8 }}>
+              {["행로표", "출근 알람", "중간 알람"].map((t, i) => (
+                <button key={t} role="tab" aria-selected={routePage === i} onClick={() => setRoutePage(i)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            {(() => {
+              const k = dayKindOf(routeRow, selectedDate);
+              const off = k === "off" || k === "hol" || k === "etc";
+              return (
+                <div className="ui-sum">
+                  <div className="ui-row" style={{ gap: 8, minWidth: 0 }}>
+                    <b className={"k-" + k} style={{ fontSize: "calc(20px * var(--ui-fs, 1))" }}>
+                      {routeDiaLabel === "-" ? "-" : typeof routeRow?.dia === "number" ? `${routeRow.dia}D` : routeDiaLabel}
+                    </b>
+                    {!off && (
+                      <span className="ui-badge" style={{ background: "var(--card-inner)", color: "var(--text-sub)" }}>
+                        {routeT.isNight ? `야간 · ${routeT.combo}` : routeT.combo === "평" ? "평일" : routeT.combo === "토" ? "토요일" : "휴일"}
+                      </span>
                     )}
-                    {routeTargetName && (
-                      <button
-                        className="px-2 py-1 rounded-xl bg-orange-700 text-xs"
-                        onClick={() => setRouteTargetName("")}
-                      >
-                        내이름
-                      </button>
+                  </div>
+                  <div style={{ fontSize: "calc(16px * var(--ui-fs, 1))", fontWeight: 800, whiteSpace: "nowrap" }}>
+                    {off ? <span className="ui-muted">쉬는 날</span> : (
+                      <>
+                        {routeIn} <span className="ui-muted">→</span> {routeOut}
+                      </>
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 mt-2">
-                  <span className="text-sm text-gray-300">대상 이름</span>
-                  <select
-                    className="bg-gray-700 rounded-xl p-1 text-sm"
-                    value={routeTarget}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v === myName) setRouteTargetName("");
-                      else setRouteTargetName(v);
-                    }}
-                  >
-                    {[myName, ...nameList.filter((n) => n !== myName)].map(
-                      (n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      )
-                    )}
-                  </select>
-                  <div className="ml-auto mr-1 flex items-center gap-2">
-                    <span className="text-xs text-gray-400">전화번호</span>
-                    {routeTargetPhone ? (
-                      <a
-                        href={`tel:${String(routeTargetPhone).replace(
-                          /[^0-9+]/g,
-                          ""
-                        )}`}
-                        className="text-xs px-2 py-1 rounded-xl bg-emerald-600 text-white"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {routeTargetPhone}
-                      </a>
-                    ) : (
-                      <span className="text-xs text-gray-500">번호없음</span>
-                    )}
-                  </div>
-                </div>
+              );
+            })()}
+            <div id="route-panel0" style={{ marginTop: 8 }}>
+              {routePage === 0 && (
                 <div
-                  className="p-3 rounded-xl bg-gray-900/60 text-sm mt-3"
                   ref={swipeRouteP0.ref}
                   onTouchStart={swipeRouteP0.onStart}
                   onTouchMove={swipeRouteP0.onMove}
                   onTouchEnd={swipeRouteP0.onEnd(goPrevDay, goNextDay)}
                   style={swipeRouteP0.style}
+                  className="rounded-xl bg-gray-900/60 p-2"
                 >
-                  {/* ✅ 새 방식: RouteImageView (v3 - common 전체 전달) */}
                   <RouteImageView
                     paths={currentPaths}
                     common={currentCommonData}
@@ -3343,246 +3102,12 @@ export default function App() {
                     holidaySet={holidaySet}
                     busImageSrc={defaultBusMap[selectedDepot]}
                     scale={routeScale}
-                    onScaleChange={(v) =>
-                      setRouteScaleForDepot(selectedDepot, v)
-                    }
+                    onScaleChange={(v) => setRouteScaleForDepot(selectedDepot, v)}
                   />
                 </div>
-              </div>
-
-              {/* Panel 1: 전체 교번 — onCodeTap */}
-              <div
-                ref={routePanelRefs[1]}
-                className="bg-gray-800 rounded-2xl p-3 shadow mb-16"
-                style={{ minHeight: slideViewportH }}
-              >
-                <div
-                  className="flex items-center justify-between mb-2"
-                  data-no-gesture
-                >
-                  <h3 className="text-lg font-semibold flex items-center gap-2">
-                    <List className="w-5 h-5" />
-                    전체 교번
-                  </h3>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <input
-                      type="date"
-                      className="bg-gray-700 rounded-xl px-2 py-1 text-xs"
-                      value={fmt(selectedDate)}
-                      onChange={(e) => {
-                        const d = parseYMD(e.target.value);
-                        if (d) setSelectedDate(d);
-                      }}
-                    />
-                    <span className="px-2 py-0.5 rounded-full bg-gray-700 text-gray-200 text-[11px]">
-                      {wk}
-                    </span>
-                    {fmt(selectedDate) !== fmt(today) && (
-                      <button
-                        className="px-2 py-1 rounded-xl bg-indigo-600 text-white text-xs"
-                        onClick={() => setSelectedDate(stripTime(new Date()))}
-                      >
-                        오늘로
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div
-                  className="flex items-center justify-between mb-2 gap-2 flex-wrap"
-                  data-no-gesture
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-300">소속</span>
-                    <select
-                      className="bg-gray-700 rounded-xl px-2 py-1 text-sm"
-                      value={selectedDepot}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setSelectedDepot(v);
-                        setHomeDepot(v);
-                      }}
-                    >
-                      {DEPOTS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      className={
-                        "rounded-full px-3 py-1 text-sm font-semibold transition " +
-                        (rosterEditMode
-                          ? "bg-amber-500 hover:bg-amber-400 text-gray-900"
-                          : "bg-gray-700 hover:bg-gray-600 text-gray-100")
-                      }
-                      onClick={() => setRosterEditMode((v) => !v)}
-                    >
-                      {rosterEditMode ? "✓ 완료" : "✏️ 수정"}
-                    </button>
-                    <button
-                      className="rounded-full px-3 py-1 text-sm bg-cyan-600 text-white"
-                      onClick={() =>
-                        setOrderMode((m) =>
-                          m === "person"
-                            ? "dia"
-                            : m === "dia"
-                            ? "name"
-                            : "person"
-                        )
-                      }
-                    >
-                      {orderMode === "person"
-                        ? "DIA 순서로 보기"
-                        : orderMode === "dia"
-                        ? "이름순으로 보기"
-                        : "순번으로 보기"}
-                    </button>
-                  </div>
-                </div>
-                {rosterEditMode && (
-                  <div className="mb-2 p-2 rounded-lg bg-amber-900/30 border border-amber-500/40 text-[11px] text-amber-200">
-                    🔧 이름 수정 모드 — 셀을 탭하면 이름 변경 창이 열립니다.
-                  </div>
-                )}
-                {orderMode === "person" && (
-                  <RosterGrid
-                    rows={rosterBySeqAt(selectedDate)}
-                    holidaySet={holidaySet}
-                    date={selectedDate}
-                    nightDiaThreshold={nightDiaThreshold}
-                    highlightMap={highlightMap}
-                    onPick={(name) => {
-                      setRouteTargetName(name);
-                      if (window.triggerRouteTransition)
-                        window.triggerRouteTransition();
-                      else setSelectedTab("route");
-                    }}
-                    onEditTap={openPersonEditModal}
-                    editMode={rosterEditMode}
-                    displayName={displayName}
-                    hasNameOverride={hasNameOverride}
-                    selectedDepot={selectedDepot}
-                    daySwipe={{
-                      ref: swipeRouteP1.ref,
-                      onStart: swipeRouteP1.onStart,
-                      onMove: swipeRouteP1.onMove,
-                      onEnd: swipeRouteP1.onEnd(goPrevDay, goNextDay),
-                      style: swipeRouteP1.style,
-                    }}
-                    isOverridden={(name, d) =>
-                      hasOverride(selectedDepot, d, name)
-                    }
-                  />
-                )}
-                {orderMode === "dia" && (
-                  <RosterGrid
-                    rows={diaGridRows}
-                    holidaySet={holidaySet}
-                    date={selectedDate}
-                    nightDiaThreshold={nightDiaThreshold}
-                    highlightMap={highlightMap}
-                    onPick={(name) => {
-                      setRouteTargetName(name);
-                      if (window.triggerRouteTransition)
-                        window.triggerRouteTransition();
-                      else setSelectedTab("route");
-                    }}
-                    onEditTap={openPersonEditModal}
-                    editMode={rosterEditMode}
-                    displayName={displayName}
-                    hasNameOverride={hasNameOverride}
-                    selectedDepot={selectedDepot}
-                    daySwipe={{
-                      ref: swipeRouteP1.ref,
-                      onStart: swipeRouteP1.onStart,
-                      onMove: swipeRouteP1.onMove,
-                      onEnd: swipeRouteP1.onEnd(goPrevDay, goNextDay),
-                      style: swipeRouteP1.style,
-                    }}
-                    isOverridden={(name, d) =>
-                      hasOverride(selectedDepot, d, name)
-                    }
-                  />
-                )}
-                {orderMode === "name" && (
-                  <RosterGrid
-                    rows={nameGridRows}
-                    holidaySet={holidaySet}
-                    date={selectedDate}
-                    nightDiaThreshold={nightDiaThreshold}
-                    highlightMap={highlightMap}
-                    onPick={(name) => {
-                      setRouteTargetName(name);
-                      if (window.triggerRouteTransition)
-                        window.triggerRouteTransition();
-                      else setSelectedTab("route");
-                    }}
-                    onEditTap={openPersonEditModal}
-                    editMode={rosterEditMode}
-                    displayName={displayName}
-                    hasNameOverride={hasNameOverride}
-                    selectedDepot={selectedDepot}
-                    daySwipe={{
-                      ref: swipeRosterP0.ref,
-                      onStart: swipeRosterP0.onStart,
-                      onMove: swipeRosterP0.onMove,
-                      onEnd: swipeRosterP0.onEnd(goPrevDay, goNextDay),
-                      style: swipeRosterP0.style,
-                    }}
-                    isOverridden={(name, d) =>
-                      hasOverride(selectedDepot, d, name)
-                    }
-                  />
-                )}
-              </div>
-
-              {/* Panel 2: 알람 */}
-              <div
-                ref={routePanelRefs[2]}
-                className="bg-gray-800 rounded-2xl p-3 shadow mb-16"
-                style={{ minHeight: slideViewportH }}
-              >
-                <div
-                  className="flex items-center justify-between mb-2"
-                  data-no-gesture
-                >
-                  <h3 className="text-lg font-semibold flex items-center gap-2">
-                    <AlarmCheckIcon className="w-5 h-5" />
-                    출근/중간(1/2)
-                  </h3>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <input
-                      type="date"
-                      className="bg-gray-700 rounded-xl px-2 py-1 text-xs"
-                      value={fmt(selectedDate)}
-                      onChange={(e) => {
-                        const d = parseYMD(e.target.value);
-                        if (d) setSelectedDate(d);
-                      }}
-                    />
-                    <span className="px-2 py-0.5 rounded-full bg-gray-700 text-gray-200 text-[11px]">
-                      {wk}
-                    </span>
-                    {fmt(selectedDate) !== fmt(today) && (
-                      <button
-                        className="px-2 py-1 rounded-xl bg-indigo-600 text-white text-xs"
-                        onClick={() => setSelectedDate(stripTime(new Date()))}
-                      >
-                        오늘로
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div
-                  ref={swipeRouteP2.ref}
-                  onTouchStart={swipeRouteP2.onStart}
-                  onTouchMove={swipeRouteP2.onMove}
-                  onTouchEnd={swipeRouteP2.onEnd(goPrevDay, goNextDay)}
-                  style={swipeRouteP2.style}
-                  className="rounded-xl bg-gray-900/60 p-3"
-                >
+              )}
+              {routePage === 1 && (
+                <div className="rounded-xl bg-gray-900/60 p-3">
                   <WakeIcsPanel
                     dateObj={selectedDate}
                     selectedDate={selectedDate}
@@ -3592,53 +3117,9 @@ export default function App() {
                     rawLabel={routeIn}
                   />
                 </div>
-              </div>
-
-              {/* Panel 3: 중간 알람 */}
-              <div
-                ref={routePanelRefs[3]}
-                className="bg-gray-800 rounded-2xl p-3 shadow mb-16"
-                style={{ minHeight: slideViewportH }}
-              >
-                <div
-                  className="flex items-center justify-between mb-2"
-                  data-no-gesture
-                >
-                  <h3 className="text-lg font-semibold flex items-center gap-2">
-                    <AlarmCheckIcon className="w-5 h-5" />
-                    출근/중간(2/2)
-                  </h3>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <input
-                      type="date"
-                      className="bg-gray-700 rounded-xl px-2 py-1 text-xs"
-                      value={fmt(selectedDate)}
-                      onChange={(e) => {
-                        const d = parseYMD(e.target.value);
-                        if (d) setSelectedDate(d);
-                      }}
-                    />
-                    <span className="px-2 py-0.5 rounded-full bg-gray-700 text-gray-200 text-[11px]">
-                      {wk}
-                    </span>
-                    {fmt(selectedDate) !== fmt(today) && (
-                      <button
-                        className="px-2 py-1 rounded-xl bg-indigo-600 text-white text-xs"
-                        onClick={() => setSelectedDate(stripTime(new Date()))}
-                      >
-                        오늘로
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div
-                  ref={swipeRouteP3.ref}
-                  onTouchStart={swipeRouteP3.onStart}
-                  onTouchMove={swipeRouteP3.onMove}
-                  onTouchEnd={swipeRouteP3.onEnd(goPrevDay, goNextDay)}
-                  style={swipeRouteP3.style}
-                  className="rounded-xl bg-gray-900/60 p-3"
-                >
+              )}
+              {routePage === 2 && (
+                <div className="rounded-xl bg-gray-900/60 p-3">
                   <WakeMidPanel
                     selectedDate={selectedDate}
                     selectedDepot={selectedDepot}
@@ -3651,7 +3132,7 @@ export default function App() {
                     routeCode={routeCodeStr}
                   />
                 </div>
-              </div>
+              )}
             </div>
           </div>
         )}
@@ -3735,7 +3216,8 @@ export default function App() {
         <FixedTabbarPortal>
           <nav
             ref={tabbarRef}
-            className="bg-gray-900/90 backdrop-blur-md border-t border-gray-700 fixed left-0 right-0 bottom-0 pt-3 pb-[0]"
+            className="bg-gray-900/90 backdrop-blur-md border-t border-gray-700 fixed left-0 right-0 bottom-0 pt-2"
+            style={{ paddingBottom: "max(6px, env(safe-area-inset-bottom))" }}
           >
             <div className="flex justify-around items-center text-gray-300 text-xs">
               <button
@@ -3804,11 +3286,54 @@ export default function App() {
         </FixedTabbarPortal>
       </div>
 
-      <DutyModalView
+      <BottomSheet
+        open={whoSheet}
+        onClose={() => setWhoSheet(false)}
+        label="소속·대상 선택"
+        head={<div style={{ fontSize: "calc(19px * var(--ui-fs, 1))", fontWeight: 800 }}>누구 근무표를 볼까요?</div>}
+      >
+        <div className="ui-lbl">소속</div>
+        <div className="ui-codes" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+          {DEPOTS.map((d) => (
+            <button
+              key={d}
+              className={"ui-code quick" + (d === selectedDepot ? " sel" : "")}
+              onClick={() => {
+                setSelectedDepot(d);
+                setHomeDepot(d);
+                setTempName("");
+              }}
+            >
+              <span className="c">{d}</span>
+            </button>
+          ))}
+        </div>
+        <div className="ui-lbl">대상 ({nameList.length}명)</div>
+        <div className="ui-namelist" style={{ paddingBottom: 12 }}>
+          {[myName, ...nameList.filter((n) => n !== myName)].filter(Boolean).map((n) => (
+            <button
+              key={n}
+              style={
+                (tempName || myName) === n
+                  ? { borderColor: "var(--accent)", color: "var(--accent)", fontWeight: 800 }
+                  : undefined
+              }
+              onClick={() => {
+                setTempName(n === myName ? "" : n);
+                setWhoSheet(false);
+              }}
+            >
+              {n === myName ? `${n} (나)` : n}
+            </button>
+          ))}
+        </div>
+      </BottomSheet>
+      <DutySheet
         open={dutyModal.open}
         date={dutyModal.date}
         name={dutyModal.name}
         options={DUTY_OPTIONS}
+        kindOf={codeKind}
         currentLabel={(() => {
           if (!dutyModal.open || !dutyModal.date) return "";
           const r = rowAtDateForNameWithOverride(dutyModal.name, dutyModal.date);
@@ -3821,11 +3346,15 @@ export default function App() {
           hasOverride(selectedDepot, dutyModal.date, dutyModal.name)
         }
         onApply={(opt) => {
+          const undo = snapshotForUndo();
           setOverride(selectedDepot, dutyModal.date, dutyModal.name, opt);
+          toast(`${dutyModal.name} ${krDate(dutyModal.date)} → ${opt}`, { onAction: undo });
           setDutyModal({ open: false, date: null, name: null });
         }}
         onClear={() => {
+          const undo = snapshotForUndo();
           setOverride(selectedDepot, dutyModal.date, dutyModal.name, null);
+          toast("원래 근무로 되돌렸어요", { onAction: undo, actionLabel: "취소" });
           setDutyModal({ open: false, date: null, name: null });
         }}
         onClose={() => setDutyModal({ open: false, date: null, name: null })}
@@ -3848,8 +3377,13 @@ export default function App() {
       )}
 
       {/* ✅ 근무자 편집 모달 (이름 + 교번) */}
-      <PersonEditModal
+      <PersonEditSheet
         open={personEditModal.open}
+        date={selectedDate}
+        name={personEditModal.oldName}
+        currentCode={personEditModal.oldCode}
+        curTimes={personEditModal.curTimes}
+        codeKind={codeKind}
         oldName={personEditModal.oldName}
         oldCode={personEditModal.oldCode}
         baseName={personEditModal.baseName}
@@ -3903,6 +3437,8 @@ export default function App() {
         }}
         onApply={async ({ newName, newCode }, scope) => {
           const oldName = personEditModal.oldName;
+          const undo = snapshotForUndo();
+          const md = krDate(selectedDate);
           // 영구 개명 시 oldName→newName 이관이 일어나므로,
           // 교번 override 대상 이름은 "영구 개명 후 이름"으로 잡는다.
           const targetName =
@@ -3930,9 +3466,13 @@ export default function App() {
                 nz(newCode) === nz(personEditModal.baseCode) ? null : newCode
               );
             } else {
-              applyPermanentCode(targetName, newCode, selectedDate);
+              await applyPermanentCode(targetName, newCode, selectedDate, true);
             }
           }
+          const what = newCode
+            ? `${targetName} → ${newCode.replace(/d$/i, "D")}`
+            : `${oldName} → ${newName}`;
+          toast(scope === "today" ? `${md} ${what}` : `앞으로 계속 · ${what}`, { onAction: undo });
         }}
       />
     </div>
