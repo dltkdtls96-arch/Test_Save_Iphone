@@ -459,7 +459,9 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     if (!open) return;
     const id = setTimeout(() => {
       try {
-        document.querySelector(".cl-tli.now")?.scrollIntoView({ block: "center", behavior: "smooth" });
+        const el = document.querySelector(".cl-tli.now");
+        const box = el?.closest(".ui-sheet-body");
+        if (el && box) box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight / 2), behavior: "smooth" });
       } catch {}
     }, 350);
     return () => clearTimeout(id);
@@ -510,10 +512,16 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
   };
   React.useEffect(() => {
     // 지금 기준점이 보이게
+    // 그 줄만 옆으로 (scrollIntoView 는 iframe 안에서 화면 전체를 밀어버림)
     const el = document.querySelector(".cl-kp.on");
-    try {
-      el?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-    } catch {}
+    const box = el?.closest(".cl-tbar2");
+    if (el && box) {
+      try {
+        box.scrollTo({ left: Math.max(0, el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2), behavior: "smooth" });
+      } catch {
+        box.scrollLeft = Math.max(0, el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2);
+      }
+    }
   }, [Math.round(t), keyPoints.length]);
 
   // ── 오늘 나와 함께 ──
