@@ -33,7 +33,7 @@ import DutySheet from "./components/DutySheet";
 import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
 import CrewLive from "./components/CrewLive";
-import NextUp from "./components/NextUp";
+import NextUp, { useNextUp } from "./components/NextUp";
 import DateBar, { krDate } from "./components/ui/DateBar";
 import { toast, toastError } from "./components/ui/toast";
 import { ro } from "./components/ui/josa";
@@ -2779,6 +2779,13 @@ export default function App() {
       .filter((e) => !q || e.name.includes(q) || String(e.shownName).includes(q));
   })();
 
+  const myRowToday = myName ? rowAtDateForNameWithOverride(myName, today) : null;
+  const nextUpData = useNextUp({
+    depot: selectedDepot,
+    row: myRowToday,
+    inOut: myRowToday ? computeInOut(myRowToday, today, holidaySet) : null,
+    holidaySet,
+  });
   return (
     <div className="app-shell">
       {!isPortrait && <LandscapeOverlay />}
@@ -2813,18 +2820,6 @@ export default function App() {
                 <ChevronDown size={15} />
               </button>
             </div>
-            {myName && (() => {
-              const r0 = rowAtDateForNameWithOverride(myName, today);
-              return (
-                <NextUp
-                  depot={selectedDepot}
-                  row={r0}
-                  inOut={computeInOut(r0, today, holidaySet)}
-                  holidaySet={holidaySet}
-                  onOpen={() => setSelectedTab("live")}
-                />
-              );
-            })()}
             {(() => {
               const person = tempName || myName;
               const d0 = calHasSelection ? selectedDate : today;
@@ -2835,6 +2830,17 @@ export default function App() {
                 return { r, t, label, kind: dayKindOf(r, d) };
               };
               const a = info(d0);
+              if (nextUpData && fmt(d0) === fmt(today) && (!person || person === myName))
+                return (
+                  <NextUp
+                    data={nextUpData}
+                    dia={a.label}
+                    outTime={a.t.out}
+                    night={a.t.isNight}
+                    kind={a.kind}
+                    onOpen={() => setSelectedTab("live")}
+                  />
+                );
               const n1 = addDaysSafe(d0, 1),
                 n2 = addDaysSafe(d0, 2);
               const b = info(n1),
