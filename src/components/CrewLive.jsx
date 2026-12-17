@@ -191,13 +191,20 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
 
   const groups = React.useMemo(() => {
     const m = new Map();
-    for (const p of now) {
-      if (!p.cur) continue;
-      const k = placeKey(p.cur);
+    const add = (k, p) => {
       if (!m.has(k)) m.set(k, []);
       m.get(k).push(p);
+    };
+    for (const p of now) {
+      if (!p.cur) continue;
+      add(placeKey(p.cur), p);
+      // 경계에 걸친 사람은 다른 쪽 칸에도 (점선)
+      if (p.fuzzy && p.alt && p.alt.type !== "DRIVE") {
+        const k2 = placeKey(p.alt);
+        if (k2 !== placeKey(p.cur)) add(k2, { ...p, mirror: true });
+      }
     }
-    for (const v of m.values()) v.sort((a, b) => String(a.dia).localeCompare(String(b.dia), "ko", { numeric: true }));
+    for (const v of m.values()) v.sort((a, b) => (a.mirror ? 1 : 0) - (b.mirror ? 1 : 0) || String(a.dia).localeCompare(String(b.dia), "ko", { numeric: true }));
     return m;
   }, [now]);
   const driving = now.filter((p) => p.cur?.type === "DRIVE");
@@ -246,19 +253,23 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       {tags[p.id] === "space" && <Feather size={11} className="tgi" />}
       <b>{p.dia}</b>
       <span>{p.name}</span>
-      {p.fuzzy && <em>{p.fuzzy === "to" ? "→" : p.fuzzy === "or" ? "/" : "←"}{shortName(p.alt)}?</em>}
+      {p.fuzzy && !p.mirror && <em>{p.fuzzy === "to" ? "→" : p.fuzzy === "or" ? "/" : "←"}{shortName(p.alt)}?</em>}
+      {p.mirror && <em>{p.fuzzy === "to" ? "←" : p.fuzzy === "or" ? "/" : "→"}{shortName(p.cur)}?</em>}
     </button>
   );
   const Room = ({ title, list, tone }) => (
     <div className={"cm-room" + (list.length ? "" : " empty") + (tone ? " " + tone : "")}>
       <div className="cm-room-h">
         <span>{title}</span>
-        <small>{list.length || ""}</small>
+        <small>
+          {list.filter((x) => !x.mirror).length || ""}
+          {list.some((x) => x.mirror) ? <i className="cm-plus">+{list.filter((x) => x.mirror).length}?</i> : null}
+        </small>
       </div>
       {list.length > 0 && (
         <div className="cm-room-b">
           {list.map((p) => (
-            <Chip key={p.id} p={p} />
+            <Chip key={p.id + (p.mirror ? "~" : "")} p={p} />
           ))}
         </div>
       )}
@@ -600,6 +611,25 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
     );
   };
 
+  // 지금 나와 같은 곳에 있을 사람
+  const withMe = React.useMemo(() => {
+    if (!me?.cur || me.cur.type === "DRIVE") return [];
+    const myKeys = new Set([placeKey(me.cur)]);
+    if (me.fuzzy && me.alt) myKeys.add(placeKey(me.alt));
+    const out = [];
+    for (const p of now) {
+      if (p.id === me.id || !p.cur || p.cur.type === "DRIVE") continue;
+      const k1 = placeKey(p.cur),
+        k2 = p.fuzzy && p.alt ? placeKey(p.alt) : null;
+      const main = k1 === placeKey(me.cur);
+      if (!myKeys.has(k1) && !(k2 && myKeys.has(k2))) continue;
+      const sure = main && !p.fuzzy && !me.fuzzy;
+      out.push({ p, sure, stay: Math.max(0, Math.min(p.cur.e, me.cur.e) - t) });
+    }
+    const tw = (p) => (tags[p.id] === "close" ? 0 : tags[p.id] === "space" ? 2 : 1);
+    return out.sort((a, b) => (b.sure ? 1 : 0) - (a.sure ? 1 : 0) || tw(a.p) - tw(b.p) || b.stay - a.stay);
+  }, [me, now, t, tags]);
+
   const meHand = handover(me);
   const selHand = handover(sel);
   const PersonRow = ({ p, label }) => (
@@ -683,6 +713,61 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         </div>
       </div>
 
+      {/* 나 */}
+      {me && (
+        <div className="cl-me">
+          <div role="button" tabIndex={0} className="cl-me-main" onClick={() => setOpen(me.id)}>
+            <span className="ui-sub">나 · {me.dia}</span>
+            <div className="cl-me-now">{whereText(me)}</div>
+            {me.cur && me.cur.type !== "DRIVE" && (
+              <div className="cl-with">
+                <div className="cl-with-h">
+                  지금 같이 있을 사람 <small>{withMe.length}명</small>
+                </div>
+                {withMe.length === 0 ? (
+                  <span className="cl-with-none">혼자일 확률이 높아요</span>
+                ) : (
+                  <div className="cm-room-b" onClick={(e) => e.stopPropagation()}>
+                    {withMe.slice(0, 12).map(({ p, sure }) => (
+                      <span key={p.id} className={sure ? "" : "maybe"}>
+                        <Chip p={p} />
+                      </span>
+                    ))}
+                    {withMe.length > 12 && <span className="cl-with-more">+{withMe.length - 12}</span>}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="cl-next">
+              {me.next ? (
+                <>
+                  다음 {hm(me.next.s)} {shortName(me.next)}
+                  <b>{until(me.next.s - t)}</b>
+                </>
+              ) : (
+                "오늘 남은 이동 없음"
+              )}
+            </div>
+          </div>
+          {meHand.giver && (
+            <div className="cl-hand">
+              <span className="lb">
+                {hm(meHand.giver.at)} {meHand.giver.where} {meHand.giver.mine.no} 넘겨줄 사람
+              </span>
+              <PersonRow p={byId.get(meHand.giver.p.id)} />
+            </div>
+          )}
+          {meHand.taker && (
+            <div className="cl-hand">
+              <span className="lb">
+                {hm(meHand.taker.at)} {meHand.taker.where}에서 받을 사람
+              </span>
+              <PersonRow p={byId.get(meHand.taker.p.id)} />
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 검색 */}
       <label className="cl-search">
         <Search size={16} />
@@ -714,42 +799,6 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
           {results.map((p) => (
             <PersonRow key={p.id} p={p} />
           ))}
-        </div>
-      )}
-
-      {/* 나 */}
-      {me && (
-        <div className="cl-me">
-          <button type="button" className="cl-me-main" onClick={() => setOpen(me.id)}>
-            <span className="ui-sub">나 · {me.dia}</span>
-            <div className="cl-me-now">{whereText(me)}</div>
-            <div className="cl-next">
-              {me.next ? (
-                <>
-                  다음 {hm(me.next.s)} {shortName(me.next)}
-                  <b>{until(me.next.s - t)}</b>
-                </>
-              ) : (
-                "오늘 남은 이동 없음"
-              )}
-            </div>
-          </button>
-          {meHand.giver && (
-            <div className="cl-hand">
-              <span className="lb">
-                {hm(meHand.giver.at)} {meHand.giver.where} {meHand.giver.mine.no} 넘겨줄 사람
-              </span>
-              <PersonRow p={byId.get(meHand.giver.p.id)} />
-            </div>
-          )}
-          {meHand.taker && (
-            <div className="cl-hand">
-              <span className="lb">
-                {hm(meHand.taker.at)} {meHand.taker.where}에서 받을 사람
-              </span>
-              <PersonRow p={byId.get(meHand.taker.p.id)} />
-            </div>
-          )}
         </div>
       )}
 
