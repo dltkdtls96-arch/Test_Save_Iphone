@@ -179,9 +179,9 @@ export function actionsOf(segs, crew, me) {
     const fd = segs.find((x, j) => j > si && x.type === "DRIVE");
     if (fd) {
       const L = fd.leg;
-      const at = L.dep - 60;
+      const at = L.k === "F" || sl.type === "SLEEP" ? L.dep - 60 : L.dep - 30; // 역 승계면 30분 전 입력
       if (sl.type === "SLEEP") out.push({ t: at, imp: 3, title: `운용에 전화로 입력`, sub: `${sl.where} 주박 · 첫 열차 ${L.no} ${hm(L.dep)} 1시간 전까지` });
-      else out.push({ t: at, imp: 3, title: L.k === "F" ? "출고 입력 (기지)" : "입력 (기지)", sub: `${L.no} ${hm(L.dep)} ${L.k === "F" ? "출고" : `${L.from} 승계`} 1시간 전까지` });
+      else out.push({ t: at, imp: 3, title: L.k === "F" ? "출고 입력 (기지)" : "입력 (기지)", sub: `${L.no} ${hm(L.dep)} ${L.k === "F" ? "출고 1시간" : `${L.from} 승계 30분`} 전까지` });
       if (sl.type === "B_SLEEP") out.push({ t: sl.e, imp: 2, title: "기상", sub: `${L.no} ${hm(L.dep)} ${L.k === "F" ? "출고" : L.from}` });
     }
   }
