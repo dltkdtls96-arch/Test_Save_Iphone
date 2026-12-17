@@ -826,3 +826,20 @@ nav.ui-tabbar button { -webkit-touch-callout: none; }
 .cl-with-none { font-size: calc(12.5px * var(--ui-fs, 1)); color: var(--text-muted); }
 .cl-with-more { align-self: center; font-size: 12px; font-weight: 800; color: var(--text-muted); }
 .cm-plus { font-style: normal; font-weight: 700; color: var(--text-muted); margin-left: 3px; }
+.cm-room.staff { background: color-mix(in srgb, var(--dia-dae) 9%, var(--surface-2)); }
+.cm-room.staff.off { opacity: .6; }
+.cm-room.staff .cm-room-h span { display: inline-flex; align-items: center; gap: 4px; }
+.cm-staff { display: inline-flex; align-items: center; height: calc(24px * var(--ui-fs, 1)); padding: 0 8px; border-radius: 8px; background: var(--card-strong); font-size: calc(12px * var(--ui-fs, 1)); font-weight: 700; color: var(--text-main); }
+.cm-staff.none { background: none; padding: 0; color: var(--text-muted); font-weight: 600; }
+.cm-staff-sub { margin-top: 5px; font-size: calc(10.5px * var(--ui-fs, 1)); color: var(--text-muted); font-weight: 600; }
+.cl-staffedit { display: inline-flex; align-items: center; gap: 5px; margin: 10px 2px 0; font-size: calc(12.5px * var(--ui-fs, 1)); font-weight: 700; color: var(--accent); }
+.cl-staffform { display: grid; gap: 14px; }
+.cl-staffgrp { display: grid; gap: 8px; }
+.cl-staffrow { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 8px; font-size: calc(13.5px * var(--ui-fs, 1)); font-weight: 700; color: var(--text-sub); }
+.cl-staffrow .ui-input { height: 42px; }
+.cl-staffrow.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.cl-staffrow.two label { display: grid; gap: 4px; }
+/* 왼쪽 숫자: 큰 값 + 작은 설명 */
+.cl-inc .eta { display: flex; flex-direction: column; min-width: 64px; line-height: 1.15; }
+.cl-inc .eta b { font-size: calc(15px * var(--ui-fs, 1)); font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.cl-inc .eta small { font-size: calc(10.5px * var(--ui-fs, 1)); font-weight: 700; color: var(--text-muted); white-space: nowrap; }
