@@ -32,6 +32,7 @@ import PersonEditSheet from "./components/PersonEditSheet";
 import DutySheet from "./components/DutySheet";
 import RosterBoard from "./components/RosterBoard";
 import BottomSheet from "./components/ui/BottomSheet";
+import CrewLive from "./components/CrewLive";
 import DateBar, { krDate } from "./components/ui/DateBar";
 import { toast, toastError } from "./components/ui/toast";
 import { ro } from "./components/ui/josa";
@@ -40,6 +41,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  ChevronUp,
   Map as MapIcon,
   Search,
   Pencil,
@@ -114,6 +116,7 @@ import {
   User,
   Users,
   Upload,
+  MapPin,
 } from "lucide-react";
 import PasswordGate from "./lock/PasswordGate";
 
@@ -626,6 +629,80 @@ export default function App() {
   }, [theme]);
 
   const [selectedTab, setSelectedTab] = useState("home");
+  // 하단 탭 순서 (탭을 꾹 누르면 바꾸기)
+  const TAB_KEYS = ["home", "roster", "route", "compare", "live", "settings"];
+  const [tabOrder, setTabOrder] = useState(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("tabOrder_v1") || "null");
+      if (Array.isArray(s)) {
+        const ok = s.filter((k) => TAB_KEYS.includes(k));
+        for (const k of TAB_KEYS) if (!ok.includes(k)) ok.splice(Math.max(0, ok.indexOf("settings")), 0, k);
+        return ok;
+      }
+    } catch {}
+    return TAB_KEYS;
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("tabOrder_v1", JSON.stringify(tabOrder));
+    } catch {}
+  }, [tabOrder]);
+  const [tabEdit, setTabEdit] = useState(false);
+  const tabLP = React.useRef({ timer: 0, fired: false });
+  const tabLPStart = () => {
+    clearTimeout(tabLP.current.timer);
+    tabLP.current.fired = false;
+    tabLP.current.timer = setTimeout(() => {
+      tabLP.current.fired = true;
+      try {
+        navigator.vibrate?.(15);
+      } catch {}
+      setTabEdit(true);
+    }, 550);
+  };
+  const tabLPCancel = () => clearTimeout(tabLP.current.timer);
+  const TAB_DEFS = {
+    home: {
+      label: "홈",
+      icon: <CalendarIcon className="w-5 h-5 mb-0" />,
+      go: () => {
+        const alreadyHome = selectedTab === "home";
+        setHomePage(0);
+        setDragYHome(0);
+        setSnapYHome(false);
+        if (alreadyHome) {
+          const t = new Date();
+          t.setHours(0, 0, 0, 0);
+          setSelectedDate(t);
+          return;
+        }
+        setSelectedTab("home");
+      },
+    },
+    roster: { label: "전체", icon: <List className="w-5 h-5 mb-0" />, go: () => setSelectedTab("roster") },
+    route: {
+      label: "행로",
+      icon: <RouteIcon className="w-5 h-5 mb-0" strokeWidth={1.75} />,
+      go: () => {
+        setRoutePage(0);
+        setDragYRoute(0);
+        setSnapYRoute(false);
+        setSelectedTab("route");
+      },
+    },
+    compare: { label: "그룹", icon: <Users className="w-5 h-5 mb-0" />, go: () => setSelectedTab("compare") },
+    live: { label: "지도", icon: <MapPin className="w-5 h-5 mb-0" />, go: () => setSelectedTab("live") },
+    settings: { label: "설정", icon: <Settings className="w-5 h-5 mb-0" />, go: () => setSelectedTab("settings") },
+  };
+  const moveTab = (k, d) =>
+    setTabOrder((prev) => {
+      const i = prev.indexOf(k),
+        j = i + d;
+      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const n = [...prev];
+      [n[i], n[j]] = [n[j], n[i]];
+      return n;
+    });
   // 전체 탭 정렬 — 기본 DIA(주·야·비번·휴 묶음), 고른 값은 기억
   const [orderMode, setOrderModeRaw] = useState(() => {
     try {
@@ -3280,6 +3357,34 @@ export default function App() {
           />
         )}
 
+        {/* 지도 탭 — 지금 위치 (교번·시각표·셔틀로 추정) */}
+        {selectedTab === "live" && (
+          <CompareWeeklyBoard
+            {...{
+              selectedDepot,
+              setSelectedDepot,
+              selectedDate: today,
+              setSelectedDate: () => {},
+              nameList,
+              myName,
+              holidaySet,
+              monthGridMonday,
+              computeInOut,
+              compareSelected,
+              setCompareSelected,
+              slideViewportH,
+              tablesByDepot,
+              commonMap,
+              anchorDateByDepot,
+              highlightMap,
+              overridesByDepot,
+              setRouteTargetName,
+              setSelectedTab,
+              forceMode: "live",
+            }}
+          />
+        )}
+
         {/* 설정 탭 */}
         {selectedTab === "settings" && (
           <React.Suspense fallback={<div className="p-4">로딩…</div>}>
@@ -3336,71 +3441,73 @@ export default function App() {
             className="bg-gray-900/90 backdrop-blur-md border-t border-gray-700 fixed left-0 right-0 bottom-0 pt-3 pb-[0] ui-tabbar"
           >
             <div className="flex justify-around items-center text-gray-300 text-xs">
-              <button
-                onClick={() => {
-                  const alreadyHome = selectedTab === "home";
-                  setHomePage(0);
-                  setDragYHome(0);
-                  setSnapYHome(false);
-                  if (alreadyHome) {
-                    const t = new Date();
-                    t.setHours(0, 0, 0, 0);
-                    setSelectedDate(t);
-                    return;
-                  }
-                  setSelectedTab("home");
-                }}
-                className={`flex flex-col items-center ${
-                  selectedTab === "home" ? "text-blue-400" : "text-gray-300"
-                }`}
-              >
-                <CalendarIcon className="w-5 h-5 mb-0" />홈
-              </button>
-              <button
-                onClick={() => setSelectedTab("roster")}
-                className={`flex flex-col items-center ${
-                  selectedTab === "roster" ? "text-blue-400" : "text-gray-300"
-                }`}
-              >
-                <List className="w-5 h-5 mb-0" />
-                전체
-              </button>
-              <button
-                onClick={() => {
-                  setRoutePage(0);
-                  setDragYRoute(0);
-                  setSnapYRoute(false);
-                  setSelectedTab("route");
-                }}
-                className={`flex flex-col items-center ${
-                  selectedTab === "route" ? "text-blue-400" : "text-gray-300"
-                }`}
-              >
-                <RouteIcon className="w-5 h-5 mb-0" strokeWidth={1.75} />
-                행로
-              </button>
-              <button
-                onClick={() => setSelectedTab("compare")}
-                className={`flex flex-col items-center ${
-                  selectedTab === "compare" ? "text-blue-400" : "text-gray-300"
-                }`}
-              >
-                <Users className="w-5 h-5 mb-0" />
-                그룹
-              </button>
-              <button
-                onClick={() => setSelectedTab("settings")}
-                className={`flex flex-col items-center ${
-                  selectedTab === "settings" ? "text-blue-400" : "text-gray-300"
-                }`}
-              >
-                <Settings className="w-5 h-5 mb-0" />
-                설정
-              </button>
+              {tabOrder.map((k) => {
+                const tb = TAB_DEFS[k];
+                if (!tb) return null;
+                return (
+                  <button
+                    key={k}
+                    onClick={() => {
+                      if (tabLP.current.fired) {
+                        tabLP.current.fired = false;
+                        return;
+                      }
+                      tb.go();
+                    }}
+                    onTouchStart={tabLPStart}
+                    onTouchMove={tabLPCancel}
+                    onTouchEnd={tabLPCancel}
+                    onTouchCancel={tabLPCancel}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setTabEdit(true);
+                    }}
+                    className={`flex flex-col items-center ${selectedTab === k ? "text-blue-400" : "text-gray-300"}`}
+                  >
+                    {tb.icon}
+                    {tb.label}
+                  </button>
+                );
+              })}
             </div>
           </nav>
         </FixedTabbarPortal>
       </div>
+
+      <BottomSheet
+        open={tabEdit}
+        onClose={() => setTabEdit(false)}
+        label="탭 순서"
+        head={
+          <div className="ui-between">
+            <div style={{ fontSize: "calc(19px * var(--ui-fs, 1))", fontWeight: 800 }}>탭 순서 바꾸기</div>
+            <button type="button" className="ui-pill" onClick={() => setTabOrder(TAB_KEYS)}>
+              기본 순서
+            </button>
+          </div>
+        }
+        foot={
+          <button type="button" className="ui-btn primary" style={{ width: "100%" }} onClick={() => setTabEdit(false)}>
+            완료
+          </button>
+        }
+      >
+        <div className="ui-taborder">
+          {tabOrder.map((k, i) => (
+            <div key={k} className="ui-tabrow">
+              <span className="ic">{TAB_DEFS[k]?.icon}</span>
+              <b>{TAB_DEFS[k]?.label}</b>
+              <button type="button" className="ui-iconbtn" aria-label="왼쪽으로" disabled={i === 0} onClick={() => moveTab(k, -1)}>
+                <ChevronUp size={18} />
+              </button>
+              <button type="button" className="ui-iconbtn" aria-label="오른쪽으로" disabled={i === tabOrder.length - 1} onClick={() => moveTab(k, 1)}>
+                <ChevronDown size={18} />
+              </button>
+            </div>
+          ))}
+          <div className="ui-muted" style={{ fontSize: 12.5, marginTop: 4 }}>위가 탭바 왼쪽이에요. 아래 탭을 꾹 누르면 언제든 다시 열 수 있어요.</div>
+        </div>
+      </BottomSheet>
 
       <BottomSheet
         open={!!whoSheet}
@@ -3902,6 +4009,7 @@ function CompareWeeklyBoard({
   overridesByDepot,
   setRouteTargetName,
   setSelectedTab,
+  forceMode,
 }) {
   const isOverridden = React.useCallback(
     (name, depot, date) => {
@@ -4015,6 +4123,7 @@ function CompareWeeklyBoard({
     },
     [parsedByDepot, anchorDateByDepot, overridesByDepot]
   );
+  const groupMode = forceMode === "live" ? "live" : "week";
   const normalized = React.useMemo(() => {
     if (!Array.isArray(compareSelected) || !compareSelected.length)
       return myName ? [{ name: myName, depot: selectedDepot }] : [];
@@ -4657,13 +4766,21 @@ function CompareWeeklyBoard({
     <div ref={wrapRef} className="ui-scroll ui-groupv" style={{ touchAction: "pan-y" }}>
       <div className="ui-row" style={{ height: 40 }}>
         <h1 className="ui-h1" style={{ flex: 1 }}>
-          그룹
+          {groupMode === "live" ? "지도" : "그룹"}
         </h1>
-        <button className="ui-pill" onClick={() => setPickerOpen(true)}>
-          <Users size={15} />
-          인원 편집
-        </button>
+        {groupMode === "live" ? (
+          <span className="ui-pill cl-hdr-pill">추정 위치 · GPS 없음</span>
+        ) : (
+          <button className="ui-pill" onClick={() => setPickerOpen(true)}>
+            <Users size={15} />
+            인원 편집
+          </button>
+        )}
       </div>
+      {groupMode === "live" ? (
+        <CrewLive {...{ selectedDepot, myName, parsedByDepot, rowAtDateFor, computeInOut, holidaySet }} />
+      ) : (
+      <>
       <div className="ui-chiprow" data-no-gesture>
         {groups.map((g) => (
           <button
@@ -4802,6 +4919,8 @@ function CompareWeeklyBoard({
       <div className="ui-muted" style={{ fontSize: "calc(11.5px * var(--ui-fs, 1))", textAlign: "center", margin: "10px 0 4px" }}>
         좌우로 밀면 주 이동 · 이름을 꾹 눌러 순서 변경 · 칸을 두 번 누르면 행로표
       </div>
+      </>
+      )}
 
       <BottomSheet
         open={pickerOpen}
