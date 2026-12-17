@@ -1445,8 +1445,8 @@ function TextPrefsCard({ theme }) {
   return (
     <div className="p-3 rounded-2xl bg-gray-900/60 text-sm">
       {[
-        { key: "pl", title: "라이트 모드 테마", list: THEMES_LIGHT, mode: "light" },
-        { key: "pd", title: "다크 모드 테마", list: THEMES_DARK, mode: "dark" },
+        { key: "pl", title: "밝은 배경 색 (라이트 모드)", list: THEMES_LIGHT, mode: "light" },
+        { key: "pd", title: "어두운 배경 색 (다크 모드)", list: THEMES_DARK, mode: "dark" },
       ].map((g) => (
         <div key={g.key} className="mb-3">
           <div className="font-semibold mb-2 flex items-center gap-2">

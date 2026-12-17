@@ -21,6 +21,18 @@ try {
 
 const updateSW = registerSW({
   immediate: true,
+  // 앱을 다시 열거나 화면에 돌아올 때마다 새 버전 확인 → 바로 반영
+  onRegisteredSW(_url, reg) {
+    if (!reg) return;
+    const check = () => {
+      try {
+        if (document.visibilityState === "visible") reg.update();
+      } catch {}
+    };
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    setInterval(check, 30 * 60 * 1000);
+  },
   onNeedRefresh() {
     /* 업데이트 알림 띄우기 */
   },
