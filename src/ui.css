@@ -882,3 +882,4 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .nx-bus small { flex-basis: 100%; font-size: calc(11.5px * var(--ui-fs, 1)); color: var(--text-muted); font-weight: 600; padding-left: 22px; }
 .nx-turn { background: color-mix(in srgb, var(--dia-night) 13%, var(--card-strong)); color: var(--dia-night); }
 .nx-turn i { color: var(--dia-night); }
+.cl-tbar2, .ui-sheet-body { position: relative; }
