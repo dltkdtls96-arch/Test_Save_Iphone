@@ -182,7 +182,7 @@ export default function PersonEditSheet({
           </button>
         </div>
       )}
-      <div className="ui-seg" role="tablist" style={{ marginTop: 10 }}>
+      <div className="ui-seg" role="tablist" style={{ marginTop: 10, "--i": tab === "code" ? 0 : 1, "--n": 2 }}>
         {[
           ["code", "교번"],
           ["name", "이름"],
