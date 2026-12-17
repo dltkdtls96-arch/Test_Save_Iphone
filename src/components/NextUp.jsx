@@ -160,7 +160,8 @@ export function actionsOf(segs, crew, me) {
     }
   });
   const last = segs[segs.length - 1];
-  if (last) out.push({ t: last.e, imp: 2, title: "퇴근", sub: "" });
+  if (last?.type === "B_SLEEP" && last.s >= 1) out.push({ t: last.s, imp: 2, title: "야간기지입고 · 휴게", sub: "다음날 첫 출고까지 기지에서 휴게" });
+  else if (last) out.push({ t: last.e, imp: 2, title: "퇴근", sub: "" });
   out.sort((a, b) => a.t - b.t);
   // 같은 시각(1분 안) 할 일은 하나로 합치기
   const merged = [];
