@@ -1064,3 +1064,17 @@ html body [data-fp], html body [data-fp] * { font-family: var(--fp) !important; 
 .ui-cdepth input { width: 100%; accent-color: var(--accent); }
 .ui-crandom { grid-column: 1 / -1; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-weight: 800; font-size: 14px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .ui-crandom:active { transform: scale(.97); }
+
+/* 홈·행로에서 위로 밀면 나오는 전체: 정렬 고르기 */
+.ui-vseg { margin: 0 0 8px; }
+
+/* 알람 탭: 단축어 받기 안내 */
+.ui-sc { border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); background: linear-gradient(180deg, var(--accent-soft), transparent 70%), var(--card-strong); }
+.ui-sc-h { display: flex; flex-direction: column; gap: 4px; }
+.ui-sc-h b { font-size: calc(18px * var(--ui-fs, 1)); font-weight: 800; color: var(--text-main); }
+.ui-sc-badge { align-self: flex-start; font-size: 11.5px; font-weight: 800; color: var(--accent); background: var(--accent-soft); padding: 3px 8px; border-radius: 999px; }
+.ui-sc-steps { margin: 8px 0 10px; padding-left: 18px; font-size: calc(13.5px * var(--ui-fs, 1)); color: var(--text-sub); line-height: 1.55; list-style: decimal; }
+.ui-sc-steps b { color: var(--text-main); }
+.ui-sc-btn { text-decoration: none; }
+.ui-sc-done { display: block; margin: 8px auto 0; font-size: 13px; font-weight: 700; color: var(--text-sub); background: none; border: 0; padding: 4px 8px; }
+.ui-sc-mini { display: inline-flex; align-items: center; gap: 5px; align-self: center; font-size: 12px; font-weight: 700; color: var(--text-sub); background: var(--surface-2); border: 0; border-radius: 999px; padding: 6px 12px; }
