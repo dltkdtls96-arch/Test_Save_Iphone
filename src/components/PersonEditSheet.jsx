@@ -7,6 +7,7 @@ import React from "react";
 import { X, RotateCcw } from "lucide-react";
 import BottomSheet from "./ui/BottomSheet";
 import { krDate } from "./ui/DateBar";
+import { ro } from "./ui/josa";
 
 const QUICK = ["휴가", "교육", "비번", "휴"];
 const norm = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
@@ -101,8 +102,8 @@ export default function PersonEditSheet({
     if (!code) btn = "바꿀 교번을 고르세요";
     else if (!codeChanged) btn = "지금과 같은 교번이에요";
     else if (effScope === "today") {
-      btn = `하루만 ${dispCode(code)}로 바꾸기`;
-      note = `${name} ${dispCode(currentCode)} → ${dispCode(code)} · ${md}만 바뀌어요`;
+      btn = `하루만 ${ro(dispCode(code))} 바꾸기`;
+      note = `${name} ${dispCode(currentCode)}에서 ${ro(dispCode(code))} · ${md}만 바뀌어요`;
     } else if (swapOther) {
       btn = `${swapOther}님과 자리 바꾸기`;
       btnKind = "warn";
@@ -110,12 +111,13 @@ export default function PersonEditSheet({
         <>
           {md}부터 두 사람 자리가 바뀌어요 (이후 모든 날짜)
           <br />
-          <b>{name}</b> {dispCode(currentCode)} → <b>{dispCode(code)}</b> · <b>{swapOther}</b> {dispCode(code)} →{" "}
-          <b>{dispCode(currentCode)}</b>
+          <b>{name}</b> {dispCode(currentCode)}에서 <b>{ro(dispCode(code))}</b>
+          <br />
+          <b>{swapOther}</b> {dispCode(code)}에서 <b>{ro(dispCode(currentCode))}</b>
         </>
       );
     } else {
-      btn = `앞으로 ${dispCode(code)}로 바꾸기`;
+      btn = `앞으로 ${ro(dispCode(code))} 바꾸기`;
       btnKind = "warn";
       warn = <>{md}부터 이후 모든 날짜에 적용돼요</>;
     }
@@ -124,7 +126,7 @@ export default function PersonEditSheet({
     else if (ambiguous) btn = "같은 이름이 여러 명이에요";
     else if (effScope === "today") {
       btn = `${md}만 이름 바꾸기`;
-      note = `${name} → ${qq} · ${md}만 바뀌어요`;
+      note = `"${name}" 대신 "${qq}" · ${md}만 바뀌어요`;
     } else if (nameSwap) {
       btn = `${nameSwap}님과 자리 바꾸기`;
       btnKind = "warn";
@@ -134,7 +136,7 @@ export default function PersonEditSheet({
         </>
       );
     } else {
-      btn = `이름 바꾸기 (${name} → ${qq})`;
+      btn = `이름을 "${qq}"(으)로 바꾸기`;
       btnKind = "warn";
       warn = <>이 자리의 이름을 앞으로 계속 "{qq}"로 바꿔요 (오타 수정·인사이동)</>;
     }
@@ -259,8 +261,8 @@ export default function PersonEditSheet({
             </div>
           )}
           <div className="ui-note" style={{ textAlign: "left" }}>
-            · 없는 이름 → 이름만 바뀜 (오타·인사이동)
-            <br />· 있는 이름 + 앞으로 계속 → 두 사람 자리 교환
+            · 명단에 없는 이름: 이름만 바뀌어요 (오타·인사이동)
+            <br />· 명단에 있는 이름 + 앞으로 계속: 두 사람 자리가 바뀌어요
           </div>
         </>
       )}

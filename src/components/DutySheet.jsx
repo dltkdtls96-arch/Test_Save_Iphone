@@ -2,6 +2,7 @@
 import React from "react";
 import BottomSheet from "./ui/BottomSheet";
 import { krDate } from "./ui/DateBar";
+import { ro } from "./ui/josa";
 
 const QUICK = ["휴가", "교육", "비번", "휴"];
 const showOpt = (o) => o;
@@ -33,7 +34,7 @@ export default function DutySheet({ open, date, name, options, currentLabel, has
         원래대로
       </button>
       <button className="ui-btn primary" style={{ flex: 2 }} disabled={!pick} onClick={() => pick && onApply(pick)}>
-        {pick ? `${showOpt(pick)}(으)로 적용` : "바꿀 근무를 고르세요"}
+        {pick ? `${ro(showOpt(pick))} 바꾸기` : "바꿀 근무를 고르세요"}
       </button>
     </div>
   );
