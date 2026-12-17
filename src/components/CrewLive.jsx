@@ -524,8 +524,9 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         const prev = segs[i - 1],
           next = segs[i + 1];
         const fromTurn = prev?.type === "TURN" && !/승강장/.test(prev.text || "");
-        pts.push({ t: s.s, label: L.k === "F" ? `${L.no} 출고` : fromTurn ? `${L.from} ${L.no} 출발` : `${L.from} ${L.no} 승계` });
-        pts.push({ t: s.e, label: L.k === "G" ? "입고 끝" : next?.type === "TURN" && !/승강장/.test(next.text || "") ? `${L.to} 회차 ${Math.round(next.e - next.s)}분` : `${L.to} 하차` });
+        const contd = prev?.cont || (prev?.type === "DRIVE" && String(prev.leg.no).replace(/\D/g, "") === String(L.no).replace(/\D/g, ""));
+        pts.push({ t: s.s, label: L.k === "F" ? `${L.no} 출고` : L.k === "G" ? `${L.no} 입고` : contd ? `${L.from} ${L.no} 이어서` : fromTurn ? `${L.from} ${L.no} 출발` : `${L.from} ${L.no} 승계` });
+        pts.push({ t: s.e, label: L.k === "G" ? "입고 끝" : next?.cont ? `${L.to} 정차` : next?.type === "TURN" && !/승강장/.test(next.text || "") ? `${L.to} 회차 ${Math.round(next.e - next.s)}분` : `${L.to} 하차` });
         return;
       } else if (s.type === "BUS") pts.push({ t: s.s, label: s.text.includes("기지") ? "셔틀 → 기지" : "셔틀 → 역" });
       else if (s.type === "MEAL") pts.push({ t: s.s, label: "식사" });
