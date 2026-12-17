@@ -1,7 +1,7 @@
 // 지금 위치 (GPS 없이 교번 + 시각표 + 셔틀로 추정)
 // 구성: 고정 머리(시각·탭·검색) → 나 카드(지금·다음·승계 상대) → 탭별 지도
 import React from "react";
-import { Star, Search, X, Bus, TrainFront, Users, Utensils, ArrowLeftRight, ArrowUpDown, SlidersHorizontal } from "lucide-react";
+import { Star, Search, X, Bus, TrainFront, Users, Utensils, ArrowLeftRight, ArrowUpDown, SlidersHorizontal, Heart, Feather } from "lucide-react";
 import BottomSheet from "./ui/BottomSheet";
 import { LineMap } from "./CrewMap";
 import {
@@ -123,6 +123,26 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
   }, [track]);
   const [open, setOpen] = React.useState(null);
   const [q, setQ] = React.useState("");
+  // 사람 표시: close = 가까운 동료, space = 적당한 거리 (이 폰에만 저장)
+  const [tags, setTags] = React.useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("crewTags_v1") || "{}") || {};
+    } catch {
+      return {};
+    }
+  });
+  React.useEffect(() => {
+    try {
+      localStorage.setItem("crewTags_v1", JSON.stringify(tags));
+    } catch {}
+  }, [tags]);
+  const setTag = (id, v) =>
+    setTags((prev) => {
+      const n = { ...prev };
+      if (!v || n[id] === v) delete n[id];
+      else n[id] = v;
+      return n;
+    });
   const [lineDetail, setLineDetail] = React.useState(false);
 
   // 오늘 모든 사람 동선 (안심 + 월배)
@@ -219,9 +239,11 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
 
   const toggleTrack = (id) => setTrack((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   const chipCls = (p) =>
-    "cm-dot " + (p.depot === "안심" ? "an" : "wol") + " c" + (p.fuzzy ? 1 : p.cur?.conf || 1) + (p.fuzzy ? " fz" : "") + (me && p.id === me.id ? " me" : "") + (track.includes(p.id) ? " tr" : "");
+    "cm-dot " + (p.depot === "안심" ? "an" : "wol") + " c" + (p.fuzzy ? 1 : p.cur?.conf || 1) + (p.fuzzy ? " fz" : "") + (me && p.id === me.id ? " me" : "") + (track.includes(p.id) ? " tr" : "") + (tags[p.id] ? " tg-" + tags[p.id] : "");
   const Chip = ({ p }) => (
     <button type="button" className={chipCls(p)} onClick={() => setOpen(p.id)}>
+      {tags[p.id] === "close" && <Heart size={11} className="tgi" fill="currentColor" />}
+      {tags[p.id] === "space" && <Feather size={11} className="tgi" />}
       <b>{p.dia}</b>
       <span>{p.name}</span>
       {p.fuzzy && <em>{p.fuzzy === "to" ? "→" : p.fuzzy === "or" ? "/" : "←"}{shortName(p.alt)}?</em>}
@@ -483,14 +505,36 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
         .sort((a, b) => b.v.m - a.v.m);
       episodes.push({ label, s: ep.s, e: ep.e, places, list });
     });
+    // 표시한 사람과 오늘 겹치는 때
+    const tagged = [];
+    for (const [id, kind] of Object.entries(tags)) {
+      const p = people.find((x) => x.id === id);
+      if (!p) continue;
+      const meets = [];
+      for (const a of mine) {
+        if (a.type === "DRIVE" || a.type === "TURN") continue;
+        for (const b of p.segs) {
+          if (b.type === "DRIVE" || placeKey(a) !== placeKey(b)) continue;
+          const s = Math.max(a.s, b.s),
+            e = Math.min(a.e, b.e);
+          if (e - s < 2) continue;
+          const last = meets[meets.length - 1];
+          if (last && last.where === shortName(a) && s - last.e < 3) last.e = e;
+          else meets.push({ s, e, where: shortName(a) });
+        }
+      }
+      const h = hands.find((x) => x.p.id === id);
+      tagged.push({ id, kind, meets, hand: h });
+    }
     return {
+      tagged,
       episodes,
       hands,
       meal: pick(meal, (v) => v.m >= 10).sort((a, b) => b.v.m - a.v.m).slice(0, 10),
       bus: pick(bus, () => true).sort((a, b) => a.v.at - b.v.at),
       same: pick(same, (v) => v >= 15).sort((a, b) => b.v - a.v).slice(0, 8),
     };
-  }, [me?.id, people, byTrain, byId]);
+  }, [me?.id, people, byTrain, byId, tags]);
 
   // 내 앞뒤 열차 (지금 운전 중이면 그 열차, 아니면 다음 운전 기준)
   const neighbors = React.useMemo(() => {
@@ -758,6 +802,49 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
           )}
           {together && (
             <>
+              {["close", "space"].map((kind) => {
+                const list = together.tagged.filter((x) => x.kind === kind);
+                const title = kind === "close" ? "가까운 동료" : "적당한 거리";
+                const Icon = kind === "close" ? Heart : Feather;
+                return (
+                  <div key={kind} className={"cl-card cl-tag " + kind}>
+                    <div className="cl-card-h">
+                      <Icon size={15} fill={kind === "close" ? "currentColor" : "none"} /> {title} <small>{list.length}명</small>
+                    </div>
+                    {list.length === 0 && (
+                      <div className="cl-empty">
+                        {kind === "close" ? "자주 보고 싶은 동료를 사람 창에서 표시해 두세요" : "편하게 지내고 싶은 동료를 표시해 두면 오늘 마주칠 때를 미리 알려줘요"}
+                      </div>
+                    )}
+                    {list.map((x) => {
+                      const p = byId.get(x.id);
+                      if (!p) return null;
+                      const up = x.meets.filter((m) => m.e > t);
+                      return (
+                        <button key={x.id} type="button" className="cl-tagrow" onClick={() => setOpen(x.id)}>
+                          <div className="top">
+                            <Chip p={p} />
+                            <span className="wh">{whereText(p)}</span>
+                          </div>
+                          <div className="mt">
+                            {x.hand && (
+                              <span className="m hand">
+                                {hm(x.hand.t)} {x.hand.where} 승계 {x.hand.dir === "in" ? "받음" : "넘김"}
+                              </span>
+                            )}
+                            {up.length === 0 && !x.hand && <span className="m none">{kind === "close" ? "오늘은 같은 곳에 있을 때가 없어요" : "오늘은 마주칠 일이 거의 없어요"}</span>}
+                            {up.slice(0, 4).map((m, i) => (
+                              <span key={i} className={"m" + (t >= m.s && t < m.e ? " now" : "")}>
+                                {hm(m.s)}~{hm(m.e)} {m.where}
+                              </span>
+                            ))}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
               <div className="cl-card">
                 <div className="cl-card-h">
                   <ArrowLeftRight size={15} /> 오늘 승계 <small>{together.hands.length}번</small>
@@ -863,6 +950,8 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
       )}
 
       <div className="cl-foot">
+        가까운 동료 · 적당한 거리 표시는 이 폰에만 저장되고 다른 사람에게 보이지 않아요.
+        <br />
         근무 중 {onDuty}명 · GPS 없이 교번·시각표·셔틀로 추정한 위치예요. 진한 칩 = 확실(운전·승계) · 옅은 칩 = 추정(식사·대기) · 점선 = 이동 경계라 애매
       </div>
 
@@ -917,6 +1006,14 @@ export default function CrewLive({ selectedDepot, myName, parsedByDepot, rowAtDa
                 <button type="button" className={"ui-pill" + (track.includes(sel.id) ? " warn" : "")} onClick={() => toggleTrack(sel.id)}>
                   <Star size={15} fill={track.includes(sel.id) ? "currentColor" : "none"} />
                   {track.includes(sel.id) ? "추적 중" : "추적"}
+                </button>
+              </div>
+              <div className="cl-tagbtns">
+                <button type="button" className={"cl-tagbtn close" + (tags[sel.id] === "close" ? " on" : "")} onClick={() => setTag(sel.id, "close")}>
+                  <Heart size={14} fill={tags[sel.id] === "close" ? "currentColor" : "none"} /> 가까운 동료
+                </button>
+                <button type="button" className={"cl-tagbtn space" + (tags[sel.id] === "space" ? " on" : "")} onClick={() => setTag(sel.id, "space")}>
+                  <Feather size={14} /> 적당한 거리
                 </button>
               </div>
               <div className="cl-sel-now">{whereText(sel)}</div>
