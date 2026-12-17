@@ -210,7 +210,9 @@ function bridge(out, day, loc, t, next, homeSite, opts = {}) {
   // 같은 역에서 곧바로 이어 타기 (회차·승계)
   if (loc === next.from && dep - t < 25 && !isBase(loc)) {
     if (opts.turnHere) seg(out, t, dep, null, "TURN", `${loc} 회차`, 3, { where: loc });
-    else if (loc !== ST_OF[nSite]) seg(out, t, dep, null, "TURN", `${loc} 승강장`, 2, { where: loc }); // 진천 등: 같은 차 그대로
+    // 같은 열차가 번호만 바꿔 이어짐 (F1028→1028, 1846→G1846 입고 등): 차받기·승계 아님
+    else if (opts.cont) seg(out, t, dep, null, "TURN", `${loc} 정차 · ${next.no} 이어서`, 3, { where: loc, cont: true });
+    else if (nSite && loc !== ST_OF[nSite]) seg(out, t, dep, null, "TURN", `${loc} 승강장`, 2, { where: loc }); // 진천 등
     else if (nSite) seg(out, t, dep, nSite, "S_PLAT", "승강장 · 승계 대기", 3);
     else seg(out, t, dep, null, "TURN", opts.start ? `${loc} 승강장` : `${loc} 회차`, opts.start ? 2 : 3, { where: loc });
     return;
@@ -274,10 +276,8 @@ function bridge(out, day, loc, t, next, homeSite, opts = {}) {
       const n0 = out.length;
       const a = goToStation(out, nSite, day, t, dep - 8, opts.preferBus);
       if (opts.car === "maybe") for (let i = n0; i < out.length; i++) if (out[i].type === "BUS") out[i].text += " (자기차일 수도)";
-      // 셔틀 전 기지 대기
-      const firstBusSeg = out.length && out[out.length - 2];
-      if (firstBusSeg && firstBusSeg.type === "B_BUS" && firstBusSeg.s > t)
-        out.splice(out.length - 2, 0, { s: t, e: firstBusSeg.s, site: nSite, type: "B_WAIT", text: opts.start || "기지", conf: 1 });
+      // 셔틀(또는 셔틀 없이 이동) 전까지 기지에 있음
+      if (out[n0] && out[n0].s > t) out.splice(n0, 0, { s: t, e: out[n0].s, site: nSite, type: "B_WAIT", text: opts.start || "기지", conf: 1 });
       if (!opts.start && out.length >= 3) {
         // 기지에 막 들어온 경우: 식사 여부
       }
@@ -328,12 +328,14 @@ function driveSegs(out, legs) {
   }
 }
 
+// 번호의 숫자 부분이 같으면 같은 열차 (출고 F·입고 G·회송 R 은 앞뒤 운행과 이어짐)
+const sameTrain = (a, b) => !!a && !!b && !a.take && String(a.no).replace(/\D/g, "") === String(b.no).replace(/\D/g, "") && a.no !== b.no;
 function chain(out, day, legs, homeSite, startLoc, startT, startOpts) {
   // 자기차는 첫 승계(기지 → 역)에만
   let loc = startLoc,
     t = startT;
   legs.forEach((L, i) => {
-    bridge(out, day, loc, t, L, homeSite, i === 0 ? startOpts : { turnHere: legs[i - 1]?.take });
+    bridge(out, day, loc, t, L, homeSite, i === 0 ? startOpts : { turnHere: legs[i - 1]?.take, cont: sameTrain(legs[i - 1], L) });
     driveSegs(out, [L]);
     loc = L.to;
     t = L.arr;
@@ -418,11 +420,9 @@ export function buildTimeline({ depot, row, inOut, date, holidaySet, nextDayType
       seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 전 · 기지 휴게 (잠)", 1, { sid: `${key}m` });
       chain(out, day, morning, depot, f.from, wake, { start: "기상 · 기지" });
     } else if (fSite) {
+      // 비번인데 역에서 승계로 시작: 기지에서 자고 출근처럼 셔틀로 역에 나감 (첫 셔틀 전이면 걸어서/차량)
       seg(out, 0, wake, fSite, "B_SLEEP", "비번기지출고 전 · 기지 휴게 (잠)", 1, { sid: `${key}m` });
-      const a = Math.max(wake + 15, f.dep - 20);
-      seg(out, wake, a - 10, fSite, "B_WAIT", "기상 · 기지", 1);
-      seg(out, a - 10, a, fSite, "BUS", "역으로 이동", 1);
-      chain(out, day, morning, depot, f.from, a, { start: "대기실" });
+      chain(out, day, morning, depot, BASE_OF[fSite], wake, { start: "기상 · 기지" });
     } else {
       seg(out, 0, f.dep - 15, null, "SLEEP", `${f.from} 주박`, 1, { where: f.from });
       chain(out, day, morning, depot, f.from, f.dep - 15, { start: `${f.from} 승강장` });
@@ -507,6 +507,7 @@ export function placeKey(sg) {
 export function placeLabel(sg) {
   if (!sg) return "";
   if (sg.type === "DRIVE") return "운전 중";
+  if (sg.type === "TURN" && sg.cont) return `${sg.where} 정차`;
   if (sg.type === "TURN") {
     if (/승강장/.test(sg.text || "")) return `${sg.where} 승강장`;
     const sec = Math.round((sg.e - sg.s) * 60);
